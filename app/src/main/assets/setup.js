@@ -82,6 +82,7 @@ function update(u, manual) { // objeto: hay version; null: al dia; false: no se 
   };
 }
 function updateState(s) {
+  if (s === 'sig') { updating = false; return dlg(`<h2>No se puede instalar encima</h2><p>Esta versión lleva otra firma y Android no deja actualizar. No desinstales la app todavía.</p><p>Haz una copia de seguridad en Ajustes y guárdala fuera del móvil. Después desinstala, instala la nueva y restaura la copia.</p><div class="row"><button class="b go" data-x>Entendido</button></div>`); }
   updating = false; const b = $('#uYes'); if (b) { b.disabled = false; b.textContent = 'Actualizar'; }
   toast({ perm: 'Permite instalar desde esta app, vuelve y pulsa Actualizar', ok: 'Confirma la instalación', error: 'No se ha podido descargar. Prueba otra vez con buena conexión.' }[s]);
 }

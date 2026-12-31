@@ -20,10 +20,20 @@ jobs:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then echo "::error::Falta el secreto KEYSTORE_B64 con la firma de la app"; exit 1; fi
-          mkdir -p ~/.android
-          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > ~/.android/debug.keystore
-          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey > /dev/null
+          F="$RUNNER_TEMP/firma.keystore"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$F"
+          keytool -exportcert -keystore "$F" -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/firma.der"
+          echo "KEYSTORE_FILE=$F" >> "$GITHUB_ENV"
+          echo "CERT=$(sha256sum "$RUNNER_TEMP/firma.der" | cut -d' ' -f1)" >> "$GITHUB_ENV"
       - run: gradle assembleDebug
+      - name: Comprobar la firma
+        run: |
+          TOOL=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$TOOL" verify --print-certs app/build/outputs/apk/debug/app-debug.apk > firma.txt
+          cat firma.txt
+          if ! grep -qi "SHA-256 digest: $CERT" firma.txt; then echo "::error::El APK no lleva la firma guardada en KEYSTORE_B64"; exit 1; fi
+          OLD=$(curl -sfL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/version.json" | jq -r '.cert // empty' || true)
+          if [ -n "$OLD" ] && [ "$OLD" != "$CERT" ]; then echo "::error::La firma no es la de la version anterior: los moviles no podrian actualizar"; exit 1; fi
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
@@ -33,6 +43,6 @@ jobs:
           if gh release view "v$NAME" > /dev/null 2>&1; then echo "La version $NAME ya estaba publicada"; exit 0; fi
           cp app/build/outputs/apk/debug/app-debug.apk El-Montanero-Ripolletense.apk
           jq -n --argjson code "$CODE" --arg name "$NAME" --rawfile notes NOVEDADES.md \
-            --arg sha "$(sha256sum El-Montanero-Ripolletense.apk | cut -d' ' -f1)" --argjson size "$(stat -c %s El-Montanero-Ripolletense.apk)" \
-            '{code:$code,name:$name,notes:$notes,sha256:$sha,size:$size}' > version.json
+            --arg cert "$CERT" --arg sha "$(sha256sum El-Montanero-Ripolletense.apk | cut -d' ' -f1)" --argjson size "$(stat -c %s El-Montanero-Ripolletense.apk)" \
+            '{code:$code,name:$name,notes:$notes,sha256:$sha,size:$size,cert:$cert}' > version.json
           gh release create "v$NAME" El-Montanero-Ripolletense.apk version.json --title "$NAME" --notes-file NOVEDADES.md --latest
