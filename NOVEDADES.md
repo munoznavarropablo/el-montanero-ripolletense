@@ -1,1 +1,6 @@
-La app avisa cuando hay una versión nueva y se actualiza desde el propio móvil.
+- Avisar de mi plan: manda a alguien dónde vas, cuándo vuelves y a qué hora llamar al 112. El móvil te recuerda la hora de dar la vuelta.
+- Ahorro de batería al grabar, consumo previsto y aviso cuando queda poca.
+- Hora a la que anochece mientras grabas.
+- Estado del camino y de las vías, con fecha.
+- Escalada: lista de proyectos y temporizador de descansos y series.
+- Importar varios GPX a la vez.

@@ -19,6 +19,7 @@ Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajust
 - `app/src/main/assets/`: interfaz (`app.js`, `app.css`) y cálculos (`geo.js`).
 - `app/src/main/assets/climb.js`: lectura de sectores y vías de escalada.
 - `app/src/main/assets/crag.js`: ficha de sector, croquis, acceso, sol, diario y material.
+- `app/src/main/assets/trip.js`: plan de salida, batería, estado de caminos y vías, proyectos y temporizador.
 - `app/src/main/assets/setup.js`: ajustes, comprobaciones, informe de errores y copia completa.
 - `app/src/main/assets/camper.js`: sitios de furgo y camper.
 - `TrackService.java`: grabación en segundo plano y aviso de desvío.

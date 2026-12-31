@@ -12,6 +12,7 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.location.OnNmeaMessageListener;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -55,6 +56,8 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
     private double msl, geoid = Double.NaN;
     private boolean rawAlt;
     private int blind;
+    private long batteryAt;
+    private boolean batteryLow;
     private int offCount;
     private TextToSpeech tts;
     private double[] route = new double[0];
@@ -162,6 +165,26 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
 
     private android.content.SharedPreferences prefs() { return getSharedPreferences("app", MODE_PRIVATE); }
 
+    /** Ahorro: un punto cada 5 s en vez de cada segundo. */
+    private boolean eco() { return prefs().getBoolean("eco", false); }
+
+    static int battery(Context c) { return ((BatteryManager) c.getSystemService(BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY); }
+
+    static boolean charging(Context c) { return ((BatteryManager) c.getSystemService(BATTERY_SERVICE)).isCharging(); }
+
+    private void checkBattery() {
+        long now = SystemClock.elapsedRealtime();
+        if (batteryLow || (batteryAt > 0 && now - batteryAt < 60000)) return;
+        batteryAt = now;
+        int b = battery(this);
+        if (b <= 0 || b > 15 || charging(this)) return;
+        batteryLow = true;
+        say("Te queda poca batería");
+        getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("Queda un " + b + " % de batería").setContentText("Guarda algo para una llamada de emergencia")
+                .setColor(0xFFB3241A).setContentIntent(open()).setAutoCancel(true).build());
+    }
+
     private boolean voice() { return prefs().getBoolean("voice", false); }
 
     private void say(String text) { if (tts != null && voice()) tts.speak(text, TextToSpeech.QUEUE_ADD, null, "aviso"); }
@@ -169,7 +192,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
     private boolean listen() {
         if (running) return true;
         try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this, Looper.getMainLooper());
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, eco() ? 5000 : 1000, 0, this, Looper.getMainLooper());
             lm.addNmeaListener(this, new Handler(Looper.getMainLooper()));
             running = true;
             wake.acquire(24 * 3600 * 1000L);
@@ -199,6 +222,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
     }
 
     @Override public void onLocationChanged(Location l) {
+        checkBattery();
         if (following) checkRoute(l);
         if (!recording || paused || !l.hasAccuracy() || l.getAccuracy() > MAX_ACC) return;
         if (last != null) {
@@ -245,12 +269,12 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         float acc = l.hasAccuracy() ? l.getAccuracy() : 0;
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (min < OFF_ROUTE + acc) {
-            if (offCount >= 4) { nm.cancel(2); say("Has vuelto a la ruta"); }
+            if (offCount >= (eco() ? 2 : 4)) { nm.cancel(2); say("Has vuelto a la ruta"); }
             offCount = 0;
             return;
         }
         long now = SystemClock.elapsedRealtime();
-        if (++offCount >= 4 && (lastAlert == 0 || now - lastAlert > 60000)) {
+        if (++offCount >= (eco() ? 2 : 4) && (lastAlert == 0 || now - lastAlert > 60000)) {
             lastAlert = now;
             say("Te has desviado de la ruta");
             nm.notify(2, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)

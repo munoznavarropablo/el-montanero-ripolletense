@@ -68,7 +68,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     static final String[] SERVICES = {"https://overpass-api.de/api/interpreter", "https://api.openbeta.io/", "https://brouter.de/brouter?",
             "https://api.open-meteo.com/v1/", "https://nominatim.openstreetmap.org/search?"};
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3;
-    static final String UA = "ElMontaneroRipolletense/1.8 (Android; app personal de senderismo)";
+    static final String UA = "ElMontaneroRipolletense/1.11 (Android; app personal de senderismo)";
     static final String CRASH = "crash.txt", NAME = "[A-Za-z0-9_-]+\\.(json|jpg)";
     static final long TILE_LIFE = 30L * 24 * 3600 * 1000;
 
@@ -77,7 +77,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     private WebView web;
     private LocationManager lm;
     private ValueCallback<Uri[]> chooser;
-    private String pendingGpx;
+    private final java.util.concurrent.ConcurrentLinkedQueue<String> pendingGpx = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private int pendingZip = -1;
     private boolean ready, listening;
     private File photo;
@@ -301,28 +301,36 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         Uri u = null;
         if (Intent.ACTION_VIEW.equals(i.getAction())) u = i.getData();
         else if (Intent.ACTION_SEND.equals(i.getAction())) u = i.getParcelableExtra(Intent.EXTRA_STREAM);
-        if (u != null) readGpx(u);
+        java.util.ArrayList<Uri> many = Intent.ACTION_SEND_MULTIPLE.equals(i.getAction()) ? i.getParcelableArrayListExtra(Intent.EXTRA_STREAM) : null;
+        if (many != null) readGpx(many.toArray(new Uri[0]));
+        else if (u != null) readGpx(u);
         i.setAction(null);
     }
 
-    private void readGpx(Uri u) {
+    private void readGpx(Uri... all) {
         new Thread(() -> {
-            String txt;
-            try (InputStream raw = getContentResolver().openInputStream(u); BufferedInputStream in = new BufferedInputStream(raw)) {
-                in.mark(4);
-                boolean zip = in.read() == 'P' && in.read() == 'K';
-                in.reset();
-                if (zip) {
-                    int n = unpack(in, restoreDir());
-                    js("App.restore(" + n + ")");
-                    if (!ready) pendingZip = n;
-                    return;
-                }
-                txt = decode(readAll(in, 60_000_000));
-            } catch (Exception e) { txt = ""; }
-            pendingGpx = txt;
+            for (Uri u : all) if (readOne(u)) return;
             js("App.incoming()");
         }).start();
+    }
+
+    /** Devuelve true si era una copia completa, que se trata aparte. */
+    private boolean readOne(Uri u) {
+        String txt;
+        try (InputStream raw = getContentResolver().openInputStream(u); BufferedInputStream in = new BufferedInputStream(raw)) {
+            in.mark(4);
+            boolean zip = in.read() == 'P' && in.read() == 'K';
+            in.reset();
+            if (zip) {
+                int n = unpack(in, restoreDir());
+                js("App.restore(" + n + ")");
+                if (!ready) pendingZip = n;
+                return true;
+            }
+            txt = decode(readAll(in, 60_000_000));
+        } catch (Exception e) { txt = ""; }
+        pendingGpx.add(txt.isEmpty() ? "?" : txt);
+        return false;
     }
 
     /** Hay GPX antiguos en ISO-8859-1 o UTF-16: se respeta lo que diga el propio archivo. */
@@ -373,6 +381,10 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             chooser = null;
         } else if (req == REQ_GPX && res == RESULT_OK && d != null && d.getData() != null) {
             readGpx(d.getData());
+        } else if (req == REQ_GPX && res == RESULT_OK && d != null && d.getClipData() != null) {
+            Uri[] l = new Uri[d.getClipData().getItemCount()];
+            for (int k = 0; k < l.length; k++) l[k] = d.getClipData().getItemAt(k).getUri();
+            readGpx(l);
         }
     }
 
@@ -489,7 +501,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             return new File(d, name);
         }
 
-        @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; if (pendingGpx != null) js("App.incoming()"); if (pendingZip >= 0) { js("App.restore(" + pendingZip + ")"); pendingZip = -1; } listen(); }); }
+        @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; if (!pendingGpx.isEmpty()) js("App.incoming()"); if (pendingZip >= 0) { js("App.restore(" + pendingZip + ")"); pendingZip = -1; } listen(); }); }
 
         @JavascriptInterface public String list() {
             data("x.json");
@@ -549,6 +561,24 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
 
         @JavascriptInterface public void setVoice(boolean on) {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("voice", on).apply();
+        }
+
+        @JavascriptInterface public void setEco(boolean on) { getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("eco", on).apply(); }
+
+        /** Horas en milisegundos; 0 quita el recordatorio. */
+        @JavascriptInterface public void remind(String turn, String back) {
+            Reminder.set(MainActivity.this, Reminder.TURN, Long.parseLong(turn));
+            Reminder.set(MainActivity.this, Reminder.BACK, Long.parseLong(back));
+        }
+
+        @JavascriptInterface public void buzz(boolean end) {
+            try {
+                android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+                v.vibrate(android.os.VibrationEffect.createOneShot(end ? 700 : 150, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                android.media.ToneGenerator t = new android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 80);
+                t.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, end ? 600 : 150);
+                web.postDelayed(t::release, 900);
+            } catch (Exception ignored) { }
         }
 
         @JavascriptInterface public void shareText(String text) {
@@ -682,7 +712,8 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
                 synchronized (TrackService.points) { n = TrackService.points.size(); }
                 File m = new File(getFilesDir(), TrackService.META);
                 JSONObject o = new JSONObject().put("recording", TrackService.recording).put("paused", TrackService.paused)
-                        .put("following", TrackService.following).put("dev", TrackService.deviation).put("n", n);
+                        .put("following", TrackService.following).put("dev", TrackService.deviation).put("n", n)
+                        .put("bat", TrackService.battery(MainActivity.this)).put("chg", TrackService.charging(MainActivity.this));
                 if (m.exists()) try (InputStream in = new FileInputStream(m)) {
                     o.put("meta", new JSONObject(new String(readAll(in, 1_000_000), StandardCharsets.UTF_8)));
                 }
@@ -700,12 +731,13 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         @JavascriptInterface public void pickGpx() {
             runOnUiThread(() -> {
                 try {
-                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_GPX);
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_GPX);
                 } catch (Exception e) { js("toast('No se ha podido abrir el selector de archivos')"); }
             });
         }
 
-        @JavascriptInterface public String takeGpx() { String s = pendingGpx; pendingGpx = null; return s == null ? "" : s; }
+        /** Un archivo cada vez; vacio cuando no quedan. */
+        @JavascriptInterface public String takeGpx() { String t = pendingGpx.poll(); return t == null ? "" : t; }
 
         @JavascriptInterface public boolean shareGpx(String name, String gpx) { return share(name, ".gpx", "application/gpx+xml", gpx); }
 

@@ -47,6 +47,7 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/gpx+xml" />
                 <data android:mimeType="application/json" />
@@ -61,6 +62,7 @@
             android:name=".TrackService"
             android:exported="false"
             android:foregroundServiceType="location" />
+        <receiver android:name=".Reminder" android:exported="false" />
         <provider
             android:name=".Files"
             android:authorities="es.ripolletense.montanero.files"

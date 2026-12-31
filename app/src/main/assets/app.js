@@ -164,19 +164,20 @@ function renderRec(force) {
   if (force || mode !== recMode) {
     recMode = mode;
     if (mode === 'idle') {
-      sheet.innerHTML = `<h2>Nueva ruta</h2><label class="small mut" for="act" style="display:block;margin:12px 0 5px">Actividad</label><select id="act">${opts(ACTS, settings.act)}</select><label class="chk"><input type="checkbox" id="voz"${settings.voice ? ' checked' : ''}> Avisos por voz: cada kilómetro y si te desvías</label>
-        <div class="row"><button class="b go" id="start">Empezar a grabar</button></div>`;
-      $('#act').onchange = e => { settings.act = e.target.value; keep(); }; $('#voz').onchange = e => { settings.voice = e.target.checked; keep(); N.setVoice(settings.voice); };
+      sheet.innerHTML = `<h2>Nueva ruta</h2><label class="small mut" for="act" style="display:block;margin:12px 0 5px">Actividad</label><select id="act">${opts(ACTS, settings.act)}</select><label class="chk"><input type="checkbox" id="voz"${settings.voice ? ' checked' : ''}> Avisos por voz: cada kilómetro y si te desvías</label><label class="chk" style="margin-top:0"><input type="checkbox" id="eco"${settings.eco ? ' checked' : ''}> Ahorro de batería: un punto cada 5 segundos</label>
+        ${tripBar()}<div class="row">${settings.trip ? '' : '<button class="b" id="tplan">Avisar de mi plan</button>'}<button class="b go" id="start">Empezar a grabar</button></div>`;
+      $('#act').onchange = e => { settings.act = e.target.value; keep(); }; $('#voz').onchange = e => { settings.voice = e.target.checked; keep(); N.setVoice(settings.voice); }; $('#eco').onchange = e => { settings.eco = e.target.checked; keep(); N.setEco(settings.eco); };
+      if ($('#tbar')) $('#tbar').onclick = tripNow; else $('#tplan').onclick = () => trip(follow && follow.r);
       $('#start').onclick = () => needGps(startRec);
     } else {
       const btn = { on: '<button class="b" id="pause">Pausar</button>', paused: '<button class="b go" id="resume">Reanudar</button>', broken: '<button class="b go" id="cont">Seguir grabando</button>' }[mode];
       sheet.innerHTML = `${mode === 'broken' ? '<p class="small" style="margin:0">La grabación se interrumpió. Tienes guardado todo hasta ese momento.</p>' : ''}
-        <div class="nums live" id="live"></div><div class="row"><button class="b" id="wp">Marcar punto</button>${btn}<button class="b" id="end">Terminar</button></div>${mode === 'broken' ? '' : '<div class="row"><button class="b" id="bk">Volver al inicio</button></div>'}`;
+        ${tripBar()}<div class="nums live" id="live"></div><div id="pw"></div><div class="row"><button class="b" id="wp">Marcar punto</button>${btn}<button class="b" id="end">Terminar</button></div>${mode === 'broken' ? '' : '<div class="row"><button class="b" id="bk">Volver al inicio</button></div>'}`;
       const on = (i, f) => { const b = $('#' + i); if (b) b.onclick = f; };
-      on('pause', () => cmd('pause')); on('resume', () => cmd('resume')); on('cont', () => needGps(() => cmd('rec'))); on('end', finish); on('wp', () => editWp()); on('bk', goBack);
+      on('pause', () => cmd('pause')); on('resume', () => cmd('resume')); on('cont', () => needGps(() => cmd('rec'))); on('end', finish); on('wp', () => editWp()); on('bk', goBack); on('tbar', tripNow);
     }
   }
-  const box = $('#live'); if (!box) return;
+  const box = $('#live'); if (!box) return; $('#pw').innerHTML = power();
   const st = rec.stats || Geo.stats([]), l = rec.pts[rec.pts.length - 1];
   const t = st.time + (mode === 'on' && l ? Math.max(0, (Date.now() - l[3]) / 1000) : 0);
   if (!l) { box.innerHTML = `<div class="wait" style="grid-column:1/-1"><img src="mascota.webp" alt=""><p style="margin:0">Buscando señal GPS. Mejor a cielo abierto; puede tardar un minuto.</p></div>`; return; }
@@ -187,7 +188,7 @@ function renderRec(force) {
 const cmd = (a, p = '') => { if (!N.track(a, p)) { toast('Android no ha dejado usar la ubicación'); return false; } setTimeout(poll, 250); return true; };
 function startRec() {
   resetRec();
-  if (!cmd('rec', JSON.stringify({ act: settings.act, start: Date.now() }))) return;
+  if (!cmd('rec', JSON.stringify({ act: settings.act, start: Date.now(), bat: rec.state.bat || 0 }))) return;
   setChase(true);
   const st = phone();
   if (!st.battery || (!settings.hint && xiaomi(st))) {
@@ -204,7 +205,7 @@ function finish() { // mientras se rellena el formulario sigue grabando: si se v
   form({ name: `${act} ${when}`, act, diff: 'Moderada', desc: '' }, 'Guardar ruta', v => {
     const r = { id: newId(), ...v, own: 1, date: rec.pts[0][3], pts: rec.pts, wps: rec.draft.wps };
     if (!putRoute(r)) return;
-    stopRec(); view(r.id); toast('Ruta guardada');
+    stopRec(); view(r.id); toast('Ruta guardada'); if (settings.trip) tripNow();
   }, () => ask('¿Descartar la grabación?', `Perderás ${km(rec.stats.dist)} km grabados. No se puede deshacer.`, 'Descartar', () => {
     rec.draft.wps.forEach(w => w.photo && N.delete(w.photo)); stopRec(); toast('Grabación descartada');
   }));
@@ -290,17 +291,19 @@ function renderRoute() {
   sheet.innerHTML = `<div class="head"><div><h2>${esc(r.name)}</h2><span class="small mut">${esc([r.act, r.diff, r.temp ? '' : day(r.date)].filter(Boolean).join(', '))}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
     <div class="nums">${cell(km(s.dist), 'km', 'Distancia')}${el ? cell('+' + num(s.up), 'm', 'Subida') + cell('−' + num(s.down), 'm', 'Bajada') : ''}${cell(hm(est ? Geo.estimate(s) : s.time), '', est ? 'Tiempo estimado' : 'Tiempo total')}${est ? '' : cell(hm(s.moving), '', 'En marcha')}${el ? cell(num(s.max), 'm', 'Altitud máxima') : ''}</div>
     ${el ? `<svg id="prof"></svg><div id="read">Desliza el dedo por el perfil</div><div class="leg">${SLOPE.map(s => `<span><i style="background:${s[1]}"></i>${s[2]}</span>`).join('')}</div>${splits(r)}` : '<div class="row"><button class="b" id="ele">Calcular desnivel</button></div>'}
-    <div class="row">${r.temp ? '<button class="b" id="keep">Guardar</button>' : ''}<button class="b go" id="fol">Seguir ruta</button></div><div class="row"><button class="b" id="wea">Ver el tiempo</button></div>
+    <div class="row">${r.temp ? '<button class="b" id="keep">Guardar</button>' : ''}<button class="b go" id="fol">Seguir ruta</button></div><div class="row"><button class="b" id="wea">Ver el tiempo</button><button class="b" id="tpl">Avisar de mi plan</button></div>
     ${r.desc ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(r.desc)}</p>` : ''}
     ${(r.wps || []).length ? `<h2 style="margin:18px 0 8px;font-size:18px">Puntos</h2>${r.wps.map((w, i) => `<button class="wp" data-w="${i}">${w.photo ? `<img src="${esc(N.read(w.photo))}" alt="">` : '<i></i>'}<span>${esc(w.name)}</span></button>`).join('')}` : ''}
+    ${r.temp ? '' : condHtml(r.cond, 'Estado del camino')}
     <div class="row"><button class="b" id="off">Descargar mapa</button><button class="b" id="share">Compartir GPX</button></div>
     ${r.temp ? '' : '<div class="row"><button class="b" id="edit">Editar</button><button class="b" id="rev">Invertir sentido</button><button class="b warn" id="del">Eliminar</button></div>'}`;
   $('#close').onclick = closeSheet;
   sheet.querySelectorAll('[data-w]').forEach(b => b.onclick = () => showWp(r.wps[b.dataset.w]));
   $('#fol').onclick = () => needGps(() => startFollow(r));
-  $('#wea').onclick = () => weather(r);
+  $('#wea').onclick = () => weather(r); $('#tpl').onclick = () => trip(r);
+  if (!r.temp) $('#cadd').onclick = () => condAdd('route', c => { (r.cond = r.cond || []).push(c); D.close(); if (putRoute(r)) { renderRoute(); toast('Estado apuntado'); } });
   if (!el) $('#ele').onclick = async () => { $('#ele').disabled = true; toast('Calculando el desnivel…'); try { await addElevation(r); if (!r.temp) putRoute(r); if (openRoute === r && tab === 'map') renderRoute(); } catch { if ($('#ele')) $('#ele').disabled = false; toast('No se ha podido calcular. Comprueba la conexión.'); } };
-  $('#share').onclick = () => { if (!N.shareGpx(r.name, Geo.toGpx([r]))) toast('No se ha podido crear el GPX'); };
+  $('#share').onclick = () => { if (!N.shareGpx(r.name, Geo.toGpx([{ ...r, desc: [r.desc, condText(r.cond)].filter(Boolean).join('\n') }]))) toast('No se ha podido crear el GPX'); };
   $('#off').onclick = () => offline(r);
   if (r.temp) $('#keep').onclick = () => { delete r.temp; r.id = newId(); r.date = Date.now(); if (putRoute(r)) { renderRoute(); toast('Guardada en Mis rutas'); } };
   else {
@@ -474,15 +477,18 @@ window.App = {
     if (ok) return f && needGps(f);
     ask('Falta el permiso de ubicación', 'Sin la ubicación precisa no se puede grabar ni seguir rutas. Puedes darlo en los ajustes de la app.', 'Abrir ajustes', () => N.openSettings('app'));
   },
-  incoming() {
-    const s = N.takeGpx(); let l = [];
-    if (/^\uFEFF?\s*\{/.test(s)) { let j = null; try { j = JSON.parse(s.replace(/^\uFEFF/, '')); } catch { } return j && j.sitios ? importVans(j) : importCrags(s); }
-    try { l = Geo.parseGpx(s); } catch { }
-    if (!l.length) return toast('Ese archivo no es un GPX con una ruta');
-    let id; for (const r of l) { const x = { id: newId(), name: (r.name || 'Ruta importada').slice(0, 120), act: 'Senderismo', diff: 'Moderada', desc: r.desc, date: r.pts[0][3] || Date.now(), pts: r.pts, wps: r.wps }; if (!putRoute(x)) return; id = x.id; }
+  incoming() { // pueden llegar varios archivos a la vez
+    let id, n = 0, bad = 0;
+    for (let s; (s = N.takeGpx());) {
+      if (/^\uFEFF?\s*\{/.test(s)) { let j = null; try { j = JSON.parse(s.replace(/^\uFEFF/, '')); } catch { } if (j && j.sitios) importVans(j); else importCrags(s); if (!n && !bad) return; continue; }
+      let l = []; try { l = Geo.parseGpx(s); } catch { }
+      if (!l.length) { bad++; continue; }
+      for (const r of l) { const x = { id: newId(), name: (r.name || 'Ruta importada').slice(0, 120), act: 'Senderismo', diff: 'Moderada', desc: r.desc, date: r.pts[0][3] || Date.now(), pts: r.pts, wps: r.wps }; if (!putRoute(x)) return; id = x.id; n++; }
+    }
+    if (!n) { if (bad) toast(bad === 1 ? 'Ese archivo no es un GPX con una ruta' : 'Ninguno de los archivos es un GPX con una ruta'); return; }
     if (D.open) D.close();
-    if (l.length === 1) view(id); else go('lib');
-    toast(l.length === 1 ? 'Ruta importada' : `${l.length} rutas importadas`);
+    if (n === 1) view(id); else { libMode = 'routes'; go('lib'); }
+    toast((n === 1 ? 'Ruta importada' : `${n} rutas importadas`) + (bad ? `. ${bad} ${bad === 1 ? 'archivo no se ha podido leer' : 'archivos no se han podido leer'}` : ''));
   },
   progress(n, t) { const p = $('#dp'); if (p) p.textContent = `${num(n)} de ${num(t)} imágenes`; },
   downloaded(ok, bad, cancel) { dl = false; if ($('#dp') && D.open) D.close(); toast(cancel ? 'Descarga cancelada' : bad ? `Mapa descargado, faltan ${num(bad)} imágenes. Repite la descarga para completarlo.` : 'Mapa listo para usar sin cobertura'); },

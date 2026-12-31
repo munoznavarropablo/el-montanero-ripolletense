@@ -162,7 +162,7 @@ function renderCrag() {
     <div class="bar" style="margin:16px 0 6px"><h2>${c.boulder ? 'Bloques' : 'Vías'}</h2>${c.temp ? '' : '<button class="b" id="addv">Añadir</button>'}</div>
     ${c.climbs.length > 1 ? `<div class="chips" style="margin-top:4px"><button data-b=""${cragBand ? '' : ' class="on"'}>Todas</button>${Object.keys(bands).filter(k => cnt[k]).map(k => `<button data-b="${k}"${cragBand === k ? ' class="on"' : ''}>${bands[k]} <span>(${cnt[k]})</span></button>`).join('')}</div>
     <select id="cs" aria-label="Orden de las vías"><option value="wall">En el orden del sector</option><option value="grade"${cragSort === 'grade' ? ' selected' : ''}>De fácil a difícil</option></select>` : ''}
-    ${l.map(({ v, i }) => `<button class="via ${v.state}" data-v="${i}"><b>${esc(v.grade || '–')}</b><div>${i + 1}. ${esc(v.name)}<span>${esc(viaFacts(v))}</span></div>${v.state ? `<i>${v.state === 'done' ? 'Hecha' : 'Proyecto'}</i>` : ''}</button>`).join('')
+    ${l.map(({ v, i }) => `<button class="via ${v.state}" data-v="${i}"><b>${esc(v.grade || '–')}</b><div>${i + 1}. ${esc(v.name)}<span>${esc(viaFacts(v))}</span>${badCond(v)}</div>${v.state ? `<i>${v.state === 'done' ? 'Hecha' : 'Proyecto'}</i>` : ''}</button>`).join('')
       || `<p class="mut">${c.count ? `Aquí constan ${many(c)}, pero nadie ha publicado el detalle.` : 'Nadie ha publicado las vías de este sector.'} Puedes anotarlas tú.</p>`}
     ${c.note ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(c.note)}</p>` : ''}
     <p class="small mut">${{ osm: '© colaboradores de OpenStreetMap. ', ob: 'Datos de OpenBeta. ' }[c.src] || ''}Los grados y seguros pueden estar mal o anticuados. Antes de ir, comprueba si hay regulación por nidificación.</p>
@@ -186,10 +186,10 @@ function showVia(c, i) {
   dlg(`<div class="head"><div><h2>${esc(v.name)}</h2><span class="mut">${esc([v.grade, viaFacts(v)].filter(Boolean).join(', '))}</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div>
     ${eq ? `<p class="small mut">Equivale a ${esc(eq)}</p>` : ''}${g ? `<p>${esc(g[0].toUpperCase() + g.slice(1))}${/^cuerda/.test(g) ? ' como mínimo. Haz siempre nudo en el extremo de la cuerda.' : ''}</p>` : ''}
     ${v.long && v.long.length ? `<div class="pit">${v.long.map((l, k) => `<div><b>L${k + 1}</b><b>${esc(l.grade || '–')}</b><span>${esc([l.len && `${num(l.len)} m`, l.note].filter(Boolean).join('. '))}</span></div>`).join('')}</div>` : ''}${v.descent ? `<p><b>Descenso:</b> ${esc(v.descent)}</p>` : ''}${v.note ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(v.note)}</p>` : ''}
-    <div class="row"><button class="b go" id="vlog">Apuntar pegue</button><button class="b" id="vproj">${v.state === 'proj' ? 'Quitar proyecto' : 'Es proyecto'}</button></div><div class="row">${tp && !topoOpen ? '<button class="b" id="vtp">Ver en croquis</button>' : ''}<button class="b" id="ved">Editar vía</button></div>
+    <div class="row"><button class="b go" id="vlog">Apuntar pegue</button><button class="b" id="vproj">${v.state === 'proj' ? 'Quitar proyecto' : 'Es proyecto'}</button></div>${c.temp ? '' : condHtml(v.cond, 'Estado de la vía')}<div class="row">${tp && !topoOpen ? '<button class="b" id="vtp">Ver en croquis</button>' : ''}<button class="b" id="ved">Editar vía</button></div>
     ${log.length ? `<h2 style="font-size:21px;margin-top:18px">Tus pegues</h2>${log.map((e, k) => ({ e, k })).sort((a, b) => b.e.d.localeCompare(a.e.d)).map(({ e, k }) => `<div class="lg"><div><b>${STYLES[e.s]}</b><span>${esc([day(e.d + 'T12:00'), e.n > 1 && `${e.n} intentos`, e.w && `con ${e.w}`].filter(Boolean).join(', '))}${e.t ? `<br>${esc(e.t)}` : ''}</span></div><button class="x" data-k="${k}" aria-label="Borrar apunte">${X}</button></div>`).join('')}` : ''}`);
   const on = bindIn(D), again = () => { if (saveCrag(c)) { if (openCrag === c && tab === 'map') renderCrag(); showVia(c, i); } };
-  on('vproj', () => { v.state = v.state === 'proj' ? '' : 'proj'; again(); }); on('vlog', () => logVia(c, i, again)); on('ved', () => editVia(c, i)); on('vtp', () => { D.close(); showTopo(c, tp, false, v.id); });
+  on('vproj', () => { v.state = v.state === 'proj' ? '' : 'proj'; again(); }); on('vlog', () => logVia(c, i, again)); on('ved', () => editVia(c, i)); on('cadd', () => condAdd('via', x => { (v.cond = v.cond || []).push(x); again(); }, () => showVia(c, i))); on('vtp', () => { D.close(); showTopo(c, tp, false, v.id); });
   D.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { log.splice(b.dataset.k, 1); if (!log.some(e => clean(e.s)) && v.state === 'done') v.state = ''; again(); });
 }
 function logVia(c, i, again) {
@@ -243,7 +243,7 @@ function importCrags(s) {
     l = j.sectores.filter(c => c && c.name && ll(c)).map(c => ({ id: /^[\w-]{1,80}$/.test(c.id) ? c.id : 'own-' + newId(), uuid: /^[\w-]{36}$/.test(c.uuid) ? c.uuid : undefined, name: t(c.name), parent: t(c.parent), lat: +c.lat, lon: +c.lon, boulder: !!c.boulder, rock: t(c.rock), face: t(c.face), rule: t(c.rule, 500), count: p(c.count) || 0, note: t(c.note, 5000), src: ['osm', 'ob'].includes(c.src) ? c.src : 'own',
       season: c.season && md(c.season.from) && md(c.season.to) ? { from: c.season.from, to: c.season.to, why: t(c.season.why) } : undefined, park: ll(c.park) ? { lat: +c.park.lat, lon: +c.park.lon } : undefined, walk: a(c.walk).filter(xy).length > 1 ? a(c.walk).filter(xy).map(q => [+q[0], +q[1], q[2] == null || !isFinite(q[2]) ? null : +q[2], null, 0]) : undefined,
       topos: a(c.topos).filter(x => x && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.img) && p(x.h)).map(x => ({ id: id(x.id), h: +x.h, img: x.img, lines: a(x.lines).filter(k => k && a(k.p).filter(xy).length > 1).map(k => ({ v: id(k.v), p: k.p.filter(xy).map(q => [+q[0], +q[1]]) })) })),
-      climbs: a(c.climbs).map(v => ({ id: id(v.id), name: t(v.name), grade: t(v.grade, 12), len: p(v.len), bolts: p(v.bolts), pitches: p(v.pitches), kind: t(v.kind, 30), note: t(v.note, 5000), descent: t(v.descent, 2000), long: a(v.long).map(k => ({ grade: t(k.grade, 12), len: p(k.len), note: t(k.note, 500) })), state: ['done', 'proj'].includes(v.state) ? v.state : '', log: a(v.log).filter(e => e && STYLES[e.s] && /^\d{4}-\d\d-\d\d$/.test(e.d)).map(e => ({ d: e.d, s: e.s, n: p(e.n) || 1, w: t(e.w, 80), t: t(e.t, 2000) })) })) }));
+      climbs: a(c.climbs).map(v => ({ id: id(v.id), name: t(v.name), grade: t(v.grade, 12), len: p(v.len), bolts: p(v.bolts), pitches: p(v.pitches), kind: t(v.kind, 30), note: t(v.note, 5000), descent: t(v.descent, 2000), long: a(v.long).map(k => ({ grade: t(k.grade, 12), len: p(k.len), note: t(k.note, 500) })), cond: a(v.cond).filter(e => e && e.k && /^\d{4}-\d\d-\d\d$/.test(e.d)).map(e => ({ d: e.d, k: t(e.k, 60), t: t(e.t, 600) })), state: ['done', 'proj'].includes(v.state) ? v.state : '', log: a(v.log).filter(e => e && STYLES[e.s] && /^\d{4}-\d\d-\d\d$/.test(e.d)).map(e => ({ d: e.d, s: e.s, n: p(e.n) || 1, w: t(e.w, 80), t: t(e.t, 2000) })) })) }));
   } catch { l = []; }
   if (!l.length) return toast('Ese archivo no contiene rutas ni sectores');
   const rep = l.filter(c => mine(c.id)).length, fin = () => {
@@ -286,7 +286,7 @@ function kit(k = settings.kit || 'sport') {
 
 // ---- Mis sectores ----
 function renderCrags() {
-  $('#library').innerHTML = `<div class="brand"><img src="logo.webp" alt="El Montañero Ripolletense"></div>${libTabs()}<div class="bar"><h1>Mis sectores</h1></div><div class="tiles" style="margin-top:0"><button class="tile" id="dia"><b>Diario</b><span>Tus pegues y tu progreso</span></button><button class="tile" id="kit"><b>Material</b><span>Lista para no olvidar nada</span></button></div>
+  $('#library').innerHTML = `<div class="brand"><img src="logo.webp" alt="El Montañero Ripolletense"></div>${libTabs()}<div class="bar"><h1>Mis sectores</h1></div><div class="tiles" style="margin-top:0"><button class="tile" id="dia"><b>Diario</b><span>Tus pegues y tu progreso</span></button><button class="tile" id="kit"><b>Material</b><span>Lista para no olvidar nada</span></button><button class="tile" id="prj"><b>Proyectos</b><span>Tus vías pendientes</span></button><button class="tile" id="tmr"><b>Temporizador</b><span>Descansos y series</span></button></div>
     <div class="row" style="margin-bottom:14px"><button class="b go" id="newc">Nuevo sector</button><button class="b" id="cimp">Importar</button></div>
     ${crags.length ? '<input type="search" id="cq" placeholder="Buscar sector o vía" aria-label="Buscar sector o vía">' : ''}<div id="citems"></div>${crags.length ? '<div class="row"><button class="b" id="cexp">Copia de seguridad</button></div>' : ''}`;
   const draw = () => {
@@ -294,7 +294,8 @@ function renderCrags() {
     $('#citems').innerHTML = l.map(c => cragRow(c, `data-c="${esc(c.id)}"`)).join('') || `<div class="empty">${crags.length ? 'Ningún sector ni vía coincide.' : '<img src="mascota.webp" alt=""><div><h2>Todavía no hay sectores</h2><p>Búscalos desde la lupa del mapa o crea el tuyo y anota sus vías.</p></div>'}</div>`;
     document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { foundCrags = null; showCrag(mine(b.dataset.c)); });
   };
-  wireTabs(); $('#newc').onclick = () => editCrag(); $('#cimp').onclick = () => N.pickGpx(); $('#dia').onclick = diary; $('#kit').onclick = () => kit();
+  wireTabs(); $('#newc').onclick = () => editCrag(); $('#cimp').onclick = () => N.pickGpx(); $('#dia').onclick = diary; $('#kit').onclick = () => kit(); $('#prj').onclick = projects; $('#tmr').onclick = timer;
   if (crags.length) { $('#cq').value = cragQ; $('#cq').oninput = e => { cragQ = e.target.value; draw(); }; $('#cexp').onclick = () => shareCrags('El Montañero Ripolletense - mis sectores', crags, true); } else cragQ = '';
   draw();
 }
+const badCond = v => { const c = (v.cond || []).slice().sort((a, b) => b.d.localeCompare(a.d))[0]; return c && c.k !== COND.via[0] ? `<span class="low">${esc(c.k)}, ${ago(c.d)}</span>` : ''; };

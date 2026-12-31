@@ -173,3 +173,8 @@ details{margin-top:12px;border:2px solid var(--ink);border-radius:12px;backgroun
 .night #map .leaflet-tile-pane{filter:brightness(.55) contrast(1.05)}.night #prof path[stroke="#211d1a"]{stroke:#f0dfba}.night #cur{stroke:#ff8a72}.night .leaflet-control-attribution,.night .leaflet-control-scale-line{background:#1b1815cc;color:#d9c59c}.night .leaflet-control-attribution a{color:#d9c59c}
 .night .ck i{border-color:#6b5c48}.night .wp i{border-color:#f0dfba}.night .empty img{border-color:#6b5c48}
 .pyr div{white-space:nowrap}
+.pw{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--mut);margin:0 0 4px}.via span.low,.pw .low{color:var(--mark);font-weight:600}
+.trip{display:block;width:100%;text-align:left;color:#211d1a}.trip.bad{color:#fcf0d2}
+.cnd{border-top:1px solid #c5a971;margin-top:14px;padding-top:10px}.cnd p{margin:7px 0 0;overflow-wrap:anywhere}.cnd .b{min-height:44px;font-size:17px;padding:4px 14px}
+input[type=time]{width:100%;min-height:48px;background:var(--card);border:2px solid var(--ink);border-radius:11px;padding:8px 10px}.night input[type=time]{border-color:#6b5c48;color-scheme:dark}.night input[type=date]{color-scheme:dark}
+.tl{text-align:center;font:400 26px Rancho;margin:16px 0 0}.tn{text-align:center;font:600 104px/1 BC;font-variant-numeric:tabular-nums;margin:6px 0 16px}
