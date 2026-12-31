@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.ign.es https://tile.openstreetmap.org https://a.tile.opentopomap.org">
+<title>El Montañero Ripolletense</title>
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="stage">
+  <div id="map"></div>
+  <div id="follow" class="card" hidden></div>
+  <div id="tools">
+    <button id="bLayers" aria-label="Elegir mapa"><svg viewBox="0 0 24 24"><path d="M12 4 21 9l-9 5-9-5zM4 13.5l8 4.5 8-4.5"/></svg></button>
+    <button id="bLocate" aria-label="Ir a mi posición"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg></button>
+    <button id="bExplore" aria-label="Buscar senderos o escalada en esta zona"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg></button>
+    <button id="bSos" aria-label="Emergencia">SOS</button>
+  </div>
+  <section id="sheet" hidden></section>
+</main>
+<section id="library" hidden></section>
+<nav id="nav">
+  <button data-tab="map"><svg viewBox="0 0 24 24"><path d="m3.5 6.5 5.5-2.5 6 2.5 5.5-2.5v13.5l-5.5 2.5-6-2.5-5.5 2.5zM9 4v13.5M15 6.5V20"/></svg>Mapa</button>
+  <button data-tab="rec"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle class="dot" cx="12" cy="12" r="4"/></svg><span id="recLabel">Grabar</span></button>
+  <button data-tab="lib"><svg viewBox="0 0 24 24"><path d="M4 19.5 14 17q4-1 1-3l-6-3.5Q6.5 9 10 8l3-.8"/><circle cx="17" cy="5.5" r="2"/></svg>Guardado</button>
+</nav>
+<dialog id="dlg"></dialog>
+<section id="topo" hidden></section>
+<div id="toast" role="status" popover="manual"></div>
+<script src="log.js"></script>
+<script src="leaflet.js"></script>
+<script src="geo.js"></script>
+<script src="climb.js"></script>
+<script src="extras.js"></script>
+<script src="crag.js"></script>
+<script src="camper.js"></script>
+<script src="setup.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

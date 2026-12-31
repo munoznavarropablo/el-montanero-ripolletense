@@ -1,0 +1,18 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace = "es.ripolletense.montanero"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "es.ripolletense.montanero"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 14
+        versionName = "1.10"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    lint { abortOnError = false }
+}

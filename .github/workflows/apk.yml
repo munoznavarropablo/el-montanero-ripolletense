@@ -1,0 +1,38 @@
+name: Publicar version
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publicar
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "9.4.1" }
+      - name: Poner la firma
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Falta el secreto KEYSTORE_B64 con la firma de la app"; exit 1; fi
+          mkdir -p ~/.android
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey > /dev/null
+      - run: gradle assembleDebug
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle)
+          NAME=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle)
+          if gh release view "v$NAME" > /dev/null 2>&1; then echo "La version $NAME ya estaba publicada"; exit 0; fi
+          cp app/build/outputs/apk/debug/app-debug.apk El-Montanero-Ripolletense.apk
+          jq -n --argjson code "$CODE" --arg name "$NAME" --rawfile notes NOVEDADES.md \
+            --arg sha "$(sha256sum El-Montanero-Ripolletense.apk | cut -d' ' -f1)" --argjson size "$(stat -c %s El-Montanero-Ripolletense.apk)" \
+            '{code:$code,name:$name,notes:$notes,sha256:$sha,size:$size}' > version.json
+          gh release create "v$NAME" El-Montanero-Ripolletense.apk version.json --title "$NAME" --notes-file NOVEDADES.md --latest

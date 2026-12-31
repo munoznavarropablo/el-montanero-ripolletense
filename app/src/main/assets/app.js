@@ -1,0 +1,501 @@
+'use strict';
+const N = window.Native, $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const num = (v, d = 0) => (+v.toFixed(d) || 0).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
+const km = m => num(m / 1000, m < 100000 ? 2 : 0);
+const hm = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; };
+const clock = s => { s = Math.max(0, Math.floor(s)); return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map((v, i) => i ? String(v).padStart(2, '0') : v).join(':'); };
+const day = t => new Date(t).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+const ACTS = ['Senderismo', 'Trail running', 'BTT', 'Bici de carretera', 'Gravel', 'Alpinismo', 'Esquí de montaña', 'Raquetas', 'Kayak', 'Paseo', 'Otra'];
+const DIFF = ['Fácil', 'Moderada', 'Difícil', 'Muy difícil'];
+const X = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>';
+const opts = (l, v) => l.map(o => `<option${o === v ? ' selected' : ''}>${o}</option>`).join('');
+const cell = (v, u, l) => `<div><b>${v}${u ? `<small>${u}</small>` : ''}</b><span>${l}</span></div>`;
+
+let tt; function toast(m) { const t = $('#toast'); t.textContent = m; try { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch { } t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3600); }
+
+// ---------- Datos guardados ----------
+const load = (f, d) => { const s = N.read(f); if (!s) return d; try { return JSON.parse(s); } catch { return d; } };
+const save = (f, o) => { const ok = N.write(f, JSON.stringify(o)); if (!ok) toast('No se ha podido guardar. ¿Queda espacio en el móvil?'); return ok; };
+const settings = Object.assign({ layer: 'base', act: 'Senderismo', view: [40.2, -3.7, 6], hint: false }, load('settings.json', {}));
+const keep = () => save('settings.json', settings);
+const summary = r => ({ id: r.id, name: r.name, act: r.act, diff: r.diff, date: r.date, own: r.own, stats: r.stats, shape: shape(r.pts) });
+let index = load('index.json', null);
+if (!index) { // primera vez, o indice danado: se rehace desde las rutas
+  index = JSON.parse(N.list()).filter(f => /^r_.*\.json$/.test(f)).map(f => load(f, null)).filter(Boolean).map(summary);
+  save('index.json', index);
+}
+function putRoute(r) {
+  r.stats = Geo.stats(r.pts);
+  if (!save(`r_${r.id}.json`, r)) return false;
+  index = index.filter(x => x.id !== r.id).concat(summary(r));
+  return save('index.json', index);
+}
+function dropRoute(r) {
+  (r.wps || []).forEach(w => w.photo && N.delete(w.photo));
+  N.delete(`r_${r.id}.json`);
+  index = index.filter(x => x.id !== r.id); save('index.json', index);
+}
+let seq = 0; const newId = () => Date.now().toString(36) + (seq++).toString(36);
+function shape(p) {
+  const k = Math.cos(p[0][0] * Math.PI / 180), q = Geo.simplify(p, 15).map(a => [a[1] * k, -a[0]]);
+  const xs = q.map(a => a[0]), ys = q.map(a => a[1]), min = l => l.reduce((a, b) => Math.min(a, b)), max = l => l.reduce((a, b) => Math.max(a, b));
+  const x0 = min(xs), y0 = min(ys), w = max(xs) - x0, h = max(ys) - y0, s = 46 / Math.max(w, h, 1e-9), step = Math.ceil(q.length / 90);
+  return q.filter((_, i) => i % step === 0 || i === q.length - 1).map((a, i) => (i ? 'L' : 'M') + (32 + (a[0] - x0 - w / 2) * s).toFixed(1) + ' ' + (32 + (a[1] - y0 - h / 2) * s).toFixed(1)).join('');
+}
+
+// ---------- Mapa ----------
+const ign = (srv, layer, f = 'jpeg') => `https://www.ign.es/wmts/${srv}?service=WMTS&request=GetTile&version=1.0.0&layer=${layer}&style=default&format=image/${f}&tilematrixset=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}`;
+const NAMES = ign('ign-base', 'IGNBaseOrto', 'png'), IGN = '© Instituto Geográfico Nacional', OSM = '© colaboradores de OpenStreetMap';
+const LAYERS = { // u: una o varias capas superpuestas. off: permite descarga para usar sin cobertura
+  base: { n: 'Mapa', d: 'Calles, caminos y relieve. España.', u: [ign('ign-base', 'IGNBaseTodo')], max: 17, a: IGN, off: true },
+  hib: { n: 'Satélite', d: 'Foto aérea con nombres y caminos. España.', u: [ign('pnoa-ma', 'OI.OrthoimageCoverage'), NAMES], max: 17, a: 'PNOA ' + IGN, off: true },
+  sendas: { n: 'Senderos', d: 'Sendas y curvas de nivel. Todo el mundo.', u: ['https://a.tile.opentopomap.org/{z}/{x}/{y}.png'], max: 17, a: OSM + ', SRTM. Mapa © OpenTopoMap (CC-BY-SA)' },
+  topo: { n: 'Topográfico', d: 'El mapa clásico de montaña del IGN. España.', u: [ign('mapa-raster', 'MTN')], max: 17, a: IGN, off: true },
+  osm: { n: 'Callejero', d: 'OpenStreetMap. Todo el mundo.', u: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], max: 19, a: OSM },
+};
+const tileUrl = (u, z, x, y) => u.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+const map = L.map('map', { zoomControl: false, attributionControl: false, maxZoom: 19 }).setView(settings.view.slice(0, 2), settings.view[2]);
+L.control.attribution({ prefix: false, position: 'bottomleft' }).addTo(map);
+L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+let tiles;
+function setLayer(k) {
+  const l = LAYERS[k]; if (tiles) tiles.remove();
+  tiles = L.layerGroup(l.u.map((u, i) => L.tileLayer(u, { maxZoom: 19, maxNativeZoom: l.max, attribution: i ? '' : l.a, zIndex: i + 1 }))).addTo(map);
+  settings.layer = k; keep();
+}
+setLayer(LAYERS[settings.layer] ? settings.layer : 'base');
+map.on('moveend', () => { const c = map.getCenter(); settings.view = [+c.lat.toFixed(5), +c.lng.toFixed(5), map.getZoom()]; clearTimeout(map._s); map._s = setTimeout(keep, 1500); });
+new ResizeObserver(() => { if ($('#map').clientWidth) map.invalidateSize({ animate: false }); }).observe($('#map')); // oculto mide 0: no tocar el centro
+
+const icon = (c, s) => L.divIcon({ className: c, iconSize: [s, s] });
+const lines = p => { const o = []; p.forEach((q, i) => { if (!i || q[4] !== p[i - 1][4]) o.push([]); o[o.length - 1].push([q[0], q[1]]); }); return o; };
+const track = (color = '#e0301f') => L.layerGroup([L.polyline([], { color: '#f4e4c1', weight: 12, opacity: .9 }), L.polyline([], { color: '#211d1a', weight: 8.5 }), L.polyline([], { color, weight: 4.5 })]);
+const setTrack = (g, p) => { const l = lines(p); g.eachLayer(x => x.setLatLngs(l)); };
+const recTrack = track().addTo(map), shown = L.layerGroup().addTo(map), recPins = L.layerGroup().addTo(map);
+const cursor = L.marker([0, 0], { icon: icon('pin', 18), interactive: false, zIndexOffset: 900 });
+function drawRoute(r, fit = true) {
+  shown.clearLayers();
+  const g = track('#ffb81f'); setTrack(g, r.pts); shown.addLayer(g);
+  const a = r.pts[0], z = r.pts[r.pts.length - 1];
+  shown.addLayer(L.marker([z[0], z[1]], { icon: icon('pin z', 18), interactive: false })).addLayer(L.marker([a[0], a[1]], { icon: icon('pin a', 18), interactive: false }));
+  pins(shown, r.wps);
+  if (fit) { map.invalidateSize({ animate: false }); map.fitBounds(L.latLngBounds(r.pts.map(p => [p[0], p[1]])), { padding: [34, 34], maxZoom: 16, animate: false }); }
+}
+const pins = (g, wps) => (wps || []).forEach(w => g.addLayer(L.marker([w.lat, w.lon], { icon: icon('pin', 20) }).on('click', () => showWp(w))));
+
+let me, halo, pos, chase = false;
+let head = null;
+function pointer() { // andando manda el GPS; parado, la brujula
+  const e = me && me.getElement()?.firstChild; if (!e) return; const h = pos.brg != null && pos.spd > .8 && fresh(5000) ? pos.brg : head;
+  e.classList.toggle('dir', h != null); if (h != null) e.style.transform = `rotate(${h}deg)`;
+}
+const fresh = (ms = 120000) => pos && Date.now() - pos.t < ms; // al abrir, Android puede dar una posicion de hace horas
+function setChase(v) { chase = v; $('#bLocate').classList.toggle('on', v); if (v && pos) map.setView([pos.lat, pos.lon], Math.max(map.getZoom(), 15)); }
+map.on('dragstart', () => setChase(false));
+$('#bLocate').onclick = () => needGps(() => { setChase(true); if (!pos) toast('Buscando tu posición…'); });
+$('#bLayers').onclick = () => {
+  dlg(`<h2>Mapa</h2>${Object.entries(LAYERS).map(([k, l]) => `<button class="lay${k === settings.layer ? ' on' : ''}" data-l="${k}"><i>${l.u.map(u => `<img src="${esc(tileUrl(u, 14, 8283, 6103))}" alt="">`).join('')}</i><div><b>${l.n}</b><span>${l.d}</span></div></button>`).join('')}
+  <p class="small mut">Mapas guardados en el móvil: ${num(N.cacheMb(), 0)} MB</p><div class="row"><button class="b" id="wipe">Borrar mapas</button><button class="b go" data-x>Hecho</button></div>`);
+  D.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { setLayer(b.dataset.l); D.close(); });
+  $('#wipe').onclick = () => ask('¿Borrar los mapas guardados?', 'Tus rutas no se tocan. Sin cobertura no verás el mapa hasta que lo vuelvas a descargar.', 'Borrar', () => { N.clearCache(); toast('Mapas borrados'); });
+};
+
+// ---------- Dialogos ----------
+const D = $('#dlg');
+function dlg(h) { D.innerHTML = h; D.querySelectorAll('[data-x]').forEach(b => b.onclick = () => D.close()); if (!D.open) D.showModal(); D.scrollTop = 0; }
+function ask(t, m, yes, fn) {
+  dlg(`<h2>${esc(t)}</h2><p>${esc(m)}</p><div class="row"><button class="b" data-x>Cancelar</button><button class="b go" id="yes">${esc(yes)}</button></div>`);
+  $('#yes').onclick = () => { D.close(); fn(); };
+}
+
+// ---------- Permiso y GPS ----------
+let afterPerm;
+function needGps(fn) {
+  if (!N.hasLocation()) { afterPerm = fn; return N.askLocation(); }
+  if (!N.gpsOn()) return ask('El GPS está apagado', 'Actívalo para poder ver tu posición y grabar.', 'Abrir ajustes', () => N.openSettings('gps'));
+  fn();
+}
+
+// ---------- Pestanas ----------
+let tab = 'map', openRoute = null, follow = null, found = null;
+const sheet = $('#sheet');
+function go(t) { showTab(t); if (t !== 'lib') map.invalidateSize({ animate: false }); } // medir ya, antes de que nadie centre el mapa
+function showTab(t) {
+  tab = t;
+  $('#library').hidden = t !== 'lib'; $('#stage').hidden = t === 'lib';
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  if (t === 'lib') return renderLib();
+  if (t === 'rec') { accessLayer.clearLayers(); vanOn = false; foundVans = null; drawVans(); openRoute = null; openCrag = null; if (!follow) shown.clearLayers(); cursor.remove(); return renderRec(true); }
+  if (plan) renderPlan(); else if (vanOn) renderVanSheet(); else if (openCrag) renderCrag(); else if (openRoute) renderRoute(); else if (foundCrags) renderFoundCrags(); else if (found) renderFound(); else { sheet.hidden = true; sheet.innerHTML = ''; }
+}
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'map' && tab === 'map') leavePlan(closeSheet); else go(b.dataset.tab); });
+const leavePlan = fn => plan && plan.pts.length > 1 ? ask('¿Descartar la ruta que estás creando?', 'Perderás el trazado.', 'Descartar', () => { closeSheet(); fn(); }) : (plan && closeSheet(), fn());
+const idleMap = () => tab === 'map' && !plan; // una busqueda lenta no debe pisar lo que estes haciendo ahora
+function closeSheet() {
+  if (vanOn) { vanOn = false; foundVans = null; drawVans(); }
+  accessLayer.clearLayers();
+  plan = null;
+  openRoute = null; found = null; openCrag = null; foundCrags = null; drawCrags(); cursor.remove(); shown.clearLayers();
+  if (follow) drawRoute(follow.r, false);
+  go('map');
+}
+
+// ---------- Grabacion ----------
+const rec = { pts: [], state: {}, draft: load('draft.json', { wps: [] }) };
+function poll() {
+  const s = rec.state = JSON.parse(N.recState());
+  if (s.meta) {
+    if (s.n < rec.pts.length) rec.pts = [];
+    if (s.n > rec.pts.length) {
+      N.recPoints(rec.pts.length).split('\n').forEach(l => { const f = l.split(','); if (f.length === 6) rec.pts.push([+f[0], +f[1], f[2] === '' ? null : +f[2], +f[3], +f[5]]); });
+      setTrack(recTrack, rec.pts); rec.stats = Geo.stats(rec.pts);
+    }
+  }
+  $('#recLabel').textContent = !s.meta ? 'Grabar' : s.paused ? 'En pausa' : s.recording ? 'Grabando' : 'Sin terminar';
+  $('[data-tab=rec]').classList.toggle('live', !!s.recording && !s.paused);
+  if (tab === 'rec') renderRec();
+}
+function resetRec() { N.clearRec(); rec.pts = []; rec.stats = null; rec.draft = { wps: [] }; N.delete('draft.json'); setTrack(recTrack, []); recPins.clearLayers(); }
+let recMode = '';
+function renderRec(force) {
+  const s = rec.state, mode = !s.meta ? 'idle' : s.recording ? (s.paused ? 'paused' : 'on') : 'broken';
+  sheet.hidden = false;
+  if (force || mode !== recMode) {
+    recMode = mode;
+    if (mode === 'idle') {
+      sheet.innerHTML = `<h2>Nueva ruta</h2><label class="small mut" for="act" style="display:block;margin:12px 0 5px">Actividad</label><select id="act">${opts(ACTS, settings.act)}</select><label class="chk"><input type="checkbox" id="voz"${settings.voice ? ' checked' : ''}> Avisos por voz: cada kilómetro y si te desvías</label>
+        <div class="row"><button class="b go" id="start">Empezar a grabar</button></div>`;
+      $('#act').onchange = e => { settings.act = e.target.value; keep(); }; $('#voz').onchange = e => { settings.voice = e.target.checked; keep(); N.setVoice(settings.voice); };
+      $('#start').onclick = () => needGps(startRec);
+    } else {
+      const btn = { on: '<button class="b" id="pause">Pausar</button>', paused: '<button class="b go" id="resume">Reanudar</button>', broken: '<button class="b go" id="cont">Seguir grabando</button>' }[mode];
+      sheet.innerHTML = `${mode === 'broken' ? '<p class="small" style="margin:0">La grabación se interrumpió. Tienes guardado todo hasta ese momento.</p>' : ''}
+        <div class="nums live" id="live"></div><div class="row"><button class="b" id="wp">Marcar punto</button>${btn}<button class="b" id="end">Terminar</button></div>${mode === 'broken' ? '' : '<div class="row"><button class="b" id="bk">Volver al inicio</button></div>'}`;
+      const on = (i, f) => { const b = $('#' + i); if (b) b.onclick = f; };
+      on('pause', () => cmd('pause')); on('resume', () => cmd('resume')); on('cont', () => needGps(() => cmd('rec'))); on('end', finish); on('wp', () => editWp()); on('bk', goBack);
+    }
+  }
+  const box = $('#live'); if (!box) return;
+  const st = rec.stats || Geo.stats([]), l = rec.pts[rec.pts.length - 1];
+  const t = st.time + (mode === 'on' && l ? Math.max(0, (Date.now() - l[3]) / 1000) : 0);
+  if (!l) { box.innerHTML = `<div class="wait" style="grid-column:1/-1"><img src="mascota.webp" alt=""><p style="margin:0">Buscando señal GPS. Mejor a cielo abierto; puede tardar un minuto.</p></div>`; return; }
+  const sp = pos && Date.now() - pos.t < 6000 ? pos.spd * 3.6 : 0;
+  box.innerHTML = cell(km(st.dist), 'km', 'Distancia') + cell(clock(t), '', 'Tiempo') + cell(num(sp, 1), 'km/h', 'Velocidad')
+    + cell('+' + num(st.up), 'm', 'Subida') + cell(l[2] == null ? '–' : num(l[2]), l[2] == null ? '' : 'm', 'Altitud') + cell(st.moving > 60 ? num(st.dist / st.moving * 3.6, 1) : '–', st.moving > 60 ? 'km/h' : '', 'Media en marcha');
+}
+const cmd = (a, p = '') => { if (!N.track(a, p)) { toast('Android no ha dejado usar la ubicación'); return false; } setTimeout(poll, 250); return true; };
+function startRec() {
+  resetRec();
+  if (!cmd('rec', JSON.stringify({ act: settings.act, start: Date.now() }))) return;
+  setChase(true);
+  const st = phone();
+  if (!st.battery || (!settings.hint && xiaomi(st))) {
+    settings.hint = true; keep();
+    dlg(`<h2>Para que no se corte</h2><p>Puedes apagar la pantalla: la grabación sigue. Algunos móviles (Xiaomi, Huawei, Oppo, Samsung) cierran apps para ahorrar batería.</p>${xiaomi(st) ? '<p>En tu Xiaomi hacen falta dos cosas: <b>batería sin restricciones</b> e <b>inicio automático</b>.</p>' : '<p>Permite que la app use la batería sin restricciones.</p>'}<div class="row">${st.battery ? '' : '<button class="b go" id="s">Batería</button>'}${xiaomi(st) ? '<button class="b go" id="s2">Inicio automático</button>' : ''}</div><div class="row"><button class="b" data-x>Listo</button></div>`);
+    if ($('#s')) $('#s').onclick = () => N.openSettings('battery'); if ($('#s2')) $('#s2').onclick = () => N.openSettings('autostart');
+  }
+}
+const stopRec = () => { if (rec.state.recording) cmd('stopRec'); resetRec(); poll(); };
+function finish() { // mientras se rellena el formulario sigue grabando: si se vuelve atras no se pierde nada
+  poll();
+  if (rec.pts.length < 2) return ask('Aún no hay ruta', 'No se ha grabado ningún recorrido. ¿Quieres descartarlo?', 'Descartar', stopRec);
+  const h = new Date(rec.pts[0][3]).getHours(), when = h < 13 ? 'por la mañana' : h < 20 ? 'por la tarde' : 'por la noche', act = rec.state.meta.act;
+  form({ name: `${act} ${when}`, act, diff: 'Moderada', desc: '' }, 'Guardar ruta', v => {
+    const r = { id: newId(), ...v, own: 1, date: rec.pts[0][3], pts: rec.pts, wps: rec.draft.wps };
+    if (!putRoute(r)) return;
+    stopRec(); view(r.id); toast('Ruta guardada');
+  }, () => ask('¿Descartar la grabación?', `Perderás ${km(rec.stats.dist)} km grabados. No se puede deshacer.`, 'Descartar', () => {
+    rec.draft.wps.forEach(w => w.photo && N.delete(w.photo)); stopRec(); toast('Grabación descartada');
+  }));
+}
+function form(r, title, ok, discard) {
+  dlg(`<h2>${title}</h2><label for="fn">Nombre</label><input type="text" id="fn" maxlength="120" value="${esc(r.name)}"><label for="fa">Actividad</label><select id="fa">${opts(ACTS, r.act)}</select>
+    <label for="fd">Dificultad</label><select id="fd">${opts(DIFF, r.diff)}</select><label for="fx">Notas</label><textarea id="fx">${esc(r.desc)}</textarea>
+    <div class="row"><button class="b" data-x>Volver</button><button class="b go" id="ok">Guardar</button></div>${discard ? '<div class="row"><button class="b warn" id="no">Descartar grabación</button></div>' : ''}`);
+  $('#ok').onclick = () => { const v = { name: $('#fn').value.trim() || 'Ruta sin nombre', act: $('#fa').value, diff: $('#fd').value, desc: $('#fx').value.trim() }; D.close(); ok(v); };
+  if (discard) $('#no').onclick = discard;
+}
+
+// ---------- Puntos con foto ----------
+function shrink(file, max = 1400) {
+  return new Promise((ok, no) => {
+    const u = URL.createObjectURL(file), i = new Image();
+    i.onload = () => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .82)); };
+    i.onerror = no; i.src = u;
+  });
+}
+function editWp() {
+  const l = rec.pts[rec.pts.length - 1], at = pos && Date.now() - pos.t < 15000 ? [pos.lat, pos.lon] : l && [l[0], l[1]];
+  if (!at) return toast('Espera a tener señal GPS para marcar un punto');
+  const w = { lat: +at[0].toFixed(6), lon: +at[1].toFixed(6), ele: l ? l[2] : null }; let img = null;
+  dlg(`<h2>Marcar este punto</h2><label for="wn">Nombre</label><input type="text" id="wn" maxlength="80" placeholder="Fuente, mirador, cruce…"><div id="wi"></div>
+    <div class="row"><button class="b" id="cam">Hacer foto</button><button class="b" id="gal">De la galería</button></div>
+    <input type="file" id="f1" accept="image/*" capture="environment" hidden><input type="file" id="f2" accept="image/*" hidden>
+    <div class="row"><button class="b" data-x>Cancelar</button><button class="b go" id="ok">Guardar punto</button></div>`);
+  $('#cam').onclick = () => $('#f1').click(); $('#gal').onclick = () => $('#f2').click();
+  const got = async e => { const f = e.target.files[0]; if (!f) return; try { img = await shrink(f); $('#wi').innerHTML = `<img src="${img}" alt="">`; } catch { toast('No se ha podido leer la foto'); } };
+  $('#f1').onchange = got; $('#f2').onchange = got;
+  $('#ok').onclick = () => {
+    w.name = $('#wn').value.trim() || (img ? 'Foto' : 'Punto');
+    if (img) { w.photo = `p_${newId()}.jpg`; if (!N.write(w.photo, img)) return toast('No queda espacio para la foto'); }
+    rec.draft.wps.push(w); save('draft.json', rec.draft); recPins.clearLayers(); pins(recPins, rec.draft.wps); D.close(); toast('Punto marcado');
+  };
+}
+function showWp(w) {
+  const src = w.photo && N.read(w.photo);
+  dlg(`<h2>${esc(w.name)}</h2>${src ? `<img src="${esc(src)}" alt="${esc(w.name)}">` : ''}<p class="mut">${num(w.lat, 5)}, ${num(w.lon, 5)}${w.ele != null ? ` · ${num(w.ele)} m` : ''}</p><div class="row"><button class="b" id="c">Ver en el mapa</button><button class="b go" data-x>Cerrar</button></div>`);
+  $('#c').onclick = () => { D.close(); setChase(false); map.setView([w.lat, w.lon], 17); };
+}
+
+// ---------- Mis rutas ----------
+const filt = { q: '', act: '', sort: 'date' };
+function year() { // resumen del ano en curso, solo con lo grabado aqui (un GPX importado puede ser de otra persona)
+  const y = new Date().getFullYear(), l = index.filter(r => r.own && new Date(r.date).getFullYear() === y); if (!l.length) return '';
+  const t = k => l.reduce((a, r) => a + r.stats[k], 0);
+  return `<div class="year"><h2>${y}</h2><div class="nums">${cell(num(l.length), '', l.length === 1 ? 'Salida' : 'Salidas')}${cell(num(t('dist') / 1000), 'km', 'Distancia')}${cell('+' + num(t('up')), 'm', 'Subida')}</div></div>`;
+}
+function renderLib() {
+  if (libMode === 'climb') return renderCrags();
+  if (libMode === 'van') return renderVanLib();
+  const acts = [...new Set(index.map(r => r.act))].sort(), tot = index.reduce((a, r) => a + r.stats.dist, 0);
+  $('#library').innerHTML = `<div class="brand"><img src="logo.webp" alt="El Montañero Ripolletense"></div>${libTabs()}<div class="bar"><div><h1>Mis rutas</h1>${index.length ? `<span class="mut">${index.length} ${index.length === 1 ? 'ruta' : 'rutas'}, ${num(tot / 1000)} km</span>` : ''}</div></div><div class="row" style="margin:0 0 16px"><button class="b go" id="mk">Crear ruta</button><button class="b" id="imp">Importar GPX</button></div>${year()}
+    ${index.length ? `<input type="search" id="q" placeholder="Buscar por nombre" aria-label="Buscar por nombre" value="${esc(filt.q)}"><div class="filters"><select id="fa" aria-label="Actividad"><option value="">Todas</option>${opts(acts, filt.act)}</select>
+    <select id="fs" aria-label="Orden">${[['date', 'Más recientes'], ['dist', 'Más largas'], ['up', 'Más desnivel'], ['name', 'Por nombre']].map(([k, n]) => `<option value="${k}"${filt.sort === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : ''}<div id="items"></div>
+    ${index.length ? '<div class="row"><button class="b" id="all">Copia de seguridad (GPX)</button></div>' : ''}`;
+  wireTabs(); $('#mk').onclick = startPlan; $('#imp').onclick = () => N.pickGpx();
+  if (index.length) {
+    $('#q').oninput = e => { filt.q = e.target.value; items(); };
+    $('#fa').onchange = e => { filt.act = e.target.value; items(); };
+    $('#fs').onchange = e => { filt.sort = e.target.value; items(); };
+    $('#all').onclick = () => { if (!N.shareGpx('El Montañero Ripolletense - todas mis rutas', Geo.toGpx(index.map(i => load(`r_${i.id}.json`, null)).filter(Boolean)))) toast('No se ha podido crear la copia'); };
+  }
+  items();
+}
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function items() {
+  if (filt.act && !index.some(r => r.act === filt.act)) filt.act = '';
+  const l = index.filter(r => (!filt.act || r.act === filt.act) && plain(r.name).includes(plain(filt.q)))
+    .sort({ date: (a, b) => b.date - a.date, dist: (a, b) => b.stats.dist - a.stats.dist, up: (a, b) => b.stats.up - a.stats.up, name: (a, b) => a.name.localeCompare(b.name, 'es') }[filt.sort]);
+  $('#items').innerHTML = l.map(r => `<button class="item" data-id="${r.id}"><svg class="thumb" viewBox="0 0 64 64"><path d="${esc(r.shape)}"/></svg><div><strong>${esc(r.name)}</strong><span class="small mut">${esc(r.act)}, ${day(r.date)}</span><br><em>${km(r.stats.dist)} km</em>${r.stats.max != null ? `<em>+${num(r.stats.up)} m</em>` : ''}</div></button>`).join('')
+    || `<div class="empty">${index.length ? 'Ninguna ruta coincide con la búsqueda.' : '<img src="mascota.webp" alt=""><div><h2>Todavía no hay rutas</h2><p>Graba la primera, importa un GPX que tengas o busca senderos señalizados desde la lupa del mapa.</p></div>'}</div>`;
+  document.querySelectorAll('.item[data-id]').forEach(b => b.onclick = () => view(b.dataset.id));
+}
+function view(id) { const r = load(`r_${id}.json`, null); if (!r) return toast('No se ha podido abrir la ruta'); vanOn = false; foundVans = null; drawVans(); accessLayer.clearLayers(); plan = null; found = null; openCrag = null; foundCrags = null; openRoute = r; setChase(false); go('map'); drawRoute(r); }
+
+// ---------- Ficha de ruta ----------
+function renderRoute() {
+  const r = openRoute, s = r.stats || (r.stats = Geo.stats(r.pts)), el = s.max != null, est = !s.time;
+  sheet.hidden = false; sheet.scrollTop = 0;
+  sheet.innerHTML = `<div class="head"><div><h2>${esc(r.name)}</h2><span class="small mut">${esc([r.act, r.diff, r.temp ? '' : day(r.date)].filter(Boolean).join(', '))}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
+    <div class="nums">${cell(km(s.dist), 'km', 'Distancia')}${el ? cell('+' + num(s.up), 'm', 'Subida') + cell('−' + num(s.down), 'm', 'Bajada') : ''}${cell(hm(est ? Geo.estimate(s) : s.time), '', est ? 'Tiempo estimado' : 'Tiempo total')}${est ? '' : cell(hm(s.moving), '', 'En marcha')}${el ? cell(num(s.max), 'm', 'Altitud máxima') : ''}</div>
+    ${el ? `<svg id="prof"></svg><div id="read">Desliza el dedo por el perfil</div><div class="leg">${SLOPE.map(s => `<span><i style="background:${s[1]}"></i>${s[2]}</span>`).join('')}</div>${splits(r)}` : '<div class="row"><button class="b" id="ele">Calcular desnivel</button></div>'}
+    <div class="row">${r.temp ? '<button class="b" id="keep">Guardar</button>' : ''}<button class="b go" id="fol">Seguir ruta</button></div><div class="row"><button class="b" id="wea">Ver el tiempo</button></div>
+    ${r.desc ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(r.desc)}</p>` : ''}
+    ${(r.wps || []).length ? `<h2 style="margin:18px 0 8px;font-size:18px">Puntos</h2>${r.wps.map((w, i) => `<button class="wp" data-w="${i}">${w.photo ? `<img src="${esc(N.read(w.photo))}" alt="">` : '<i></i>'}<span>${esc(w.name)}</span></button>`).join('')}` : ''}
+    <div class="row"><button class="b" id="off">Descargar mapa</button><button class="b" id="share">Compartir GPX</button></div>
+    ${r.temp ? '' : '<div class="row"><button class="b" id="edit">Editar</button><button class="b" id="rev">Invertir sentido</button><button class="b warn" id="del">Eliminar</button></div>'}`;
+  $('#close').onclick = closeSheet;
+  sheet.querySelectorAll('[data-w]').forEach(b => b.onclick = () => showWp(r.wps[b.dataset.w]));
+  $('#fol').onclick = () => needGps(() => startFollow(r));
+  $('#wea').onclick = () => weather(r);
+  if (!el) $('#ele').onclick = async () => { $('#ele').disabled = true; toast('Calculando el desnivel…'); try { await addElevation(r); if (!r.temp) putRoute(r); if (openRoute === r && tab === 'map') renderRoute(); } catch { if ($('#ele')) $('#ele').disabled = false; toast('No se ha podido calcular. Comprueba la conexión.'); } };
+  $('#share').onclick = () => { if (!N.shareGpx(r.name, Geo.toGpx([r]))) toast('No se ha podido crear el GPX'); };
+  $('#off').onclick = () => offline(r);
+  if (r.temp) $('#keep').onclick = () => { delete r.temp; r.id = newId(); r.date = Date.now(); if (putRoute(r)) { renderRoute(); toast('Guardada en Mis rutas'); } };
+  else {
+    $('#edit').onclick = () => form(r, 'Editar ruta', v => { Object.assign(r, v); if (putRoute(r)) renderRoute(); });
+    $('#del').onclick = () => ask('¿Eliminar esta ruta?', `«${r.name}» y sus fotos se borrarán del móvil. No se puede deshacer.`, 'Eliminar', () => { if (follow && follow.r.id === r.id) stopFollow(); dropRoute(r); closeSheet(); go('lib'); toast('Ruta eliminada'); });
+    $('#rev').onclick = () => { // sin horas: al reves no tendrian sentido
+      const c = { ...r, own: undefined, id: newId(), name: `${r.name} (al revés)`, date: Date.now(), wps: r.wps.map(({ photo, ...w }) => w), pts: r.pts.slice().reverse().map(p => [p[0], p[1], p[2], null, p[4]]) };
+      if (putRoute(c)) { view(c.id); toast('Creada una copia en sentido contrario'); }
+    };
+  }
+  if (el) profile(r);
+}
+function profile(r) {
+  const svg = $('#prof'), W = svg.clientWidth || 340, H = 130, b = 20, t = 12, lft = 40, cum = Geo.cumulative(r.pts), el = Geo.smooth(r.pts), tot = cum[cum.length - 1] || 1;
+  let lo = r.stats.min, hi = r.stats.max; if (hi - lo < 60) { const m = (hi + lo) / 2; lo = m - 30; hi = m + 30; }
+  const x = d => lft + d / tot * (W - lft - 6), y = e => t + (hi - e) / (hi - lo) * (H - t - b), step = Math.max(1, Math.floor(cum.length / 500));
+  const pts = []; for (let i = 0; i < cum.length; i++) if (el[i] != null && (i % step === 0 || i === cum.length - 1)) pts.push(`${x(cum[i]).toFixed(1)} ${y(el[i]).toFixed(1)}`);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const raw = tot / 4000, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw), tk = []; for (let k = 0; k * 1000 < tot * .96; k += st) tk.push(k);
+  svg.innerHTML = [lo, (lo + hi) / 2, hi].map(e => `<path d="M${lft} ${y(e)}H${W - 6}" stroke="#d3bb8d" stroke-width="1"/><text x="${lft - 6}" y="${y(e) + 4}" text-anchor="end">${num(e)}</text>`).join('')
+    + slopes(r.pts, cum, el).map(q => { let d = `M${x(cum[q.a]).toFixed(1)} ${H - b}`; const k = Math.max(1, Math.floor((q.b - q.a) / 12)); for (let i = q.a; i < q.b; i += k) if (el[i] != null) d += `L${x(cum[i]).toFixed(1)} ${y(el[i]).toFixed(1)}`; return `<path d="${d}L${(x(cum[q.b]) + .4).toFixed(1)} ${y(el[q.b]).toFixed(1)}V${H - b}Z" fill="${slopeColor(q.g)}" stroke="none"/>`; }).join('') + `<path d="M${pts.join('L')}" stroke="#211d1a" stroke-width="3"/>`
+    + tk.map(k => `<text x="${x(k * 1000)}" y="${H - 4}" text-anchor="${k ? 'middle' : 'start'}">${num(k, st < 1 ? 1 : 0)}${k ? '' : ' km'}</text>`).join('') + `<path id="cur" d="" stroke="#b3241a" stroke-width="1.5"/>`;
+  const mv = e => {
+    const d = Math.max(0, Math.min(1, (e.clientX - svg.getBoundingClientRect().left - lft) / (W - lft - 6))) * tot;
+    let i = cum.findIndex(c => c >= d); if (i < 0) i = cum.length - 1;
+    const p = r.pts[i]; $('#cur').setAttribute('d', `M${x(cum[i])} ${t}V${H - b}`);
+    $('#read').textContent = `Km ${km(cum[i])}${el[i] != null ? `, a ${num(el[i])} m` : ''}`; cursor.setLatLng([p[0], p[1]]).addTo(map);
+  };
+  svg.onpointerdown = e => { svg.setPointerCapture(e.pointerId); mv(e); }; svg.onpointermove = e => { if (e.buttons || e.pointerType === 'touch') mv(e); };
+}
+let dl = false;
+function offline(r) {
+  if (dl) return toast('Ya hay una descarga en marcha');
+  const k = LAYERS[settings.layer].off ? settings.layer : 'base', l = LAYERS[k];
+  let z = Math.min(17, l.max), t; do t = Geo.corridor(r.pts, 11, z); while (t.length * l.u.length > 1800 && --z > 13);
+  if (t.length * l.u.length > 5000) return toast('La ruta es demasiado larga para descargarla entera');
+  ask('Llevar el mapa sin cobertura', `Se descargará el mapa «${l.n}» de la zona: ${num(t.length * l.u.length)} imágenes, unos ${num(Math.max(1, t.length * l.u.length * .025))} MB. Solo cubre España. Mejor con wifi.`, 'Descargar', () => {
+    dl = true;
+    dlg(`<h2>Descargando mapa</h2><p id="dp">Empezando…</p><p class="small mut">Puedes seguir usando la app, pero no la cierres hasta que termine.</p><div class="row"><button class="b" id="stop">Cancelar</button><button class="b go" data-x>Ocultar</button></div>`);
+    $('#stop').onclick = () => { N.cancelDownload(); D.close(); };
+    N.download(JSON.stringify(t.flatMap(s => l.u.map(u => tileUrl(u, ...s.split('/'))))));
+  });
+}
+
+// ---------- Seguir una ruta ----------
+function startFollow(r, silent) {
+  const line = Geo.simplify(r.pts, 4);
+  follow = { r, cum: Geo.cumulative(r.pts), at: null };
+  if (!silent) {
+    if (!cmd('follow', JSON.stringify({ id: r.id, line: line.flatMap(p => [p[0], p[1]]) }))) { follow = null; return; }
+    save('follow.json', r);
+    openRoute = null; openCrag = null; cursor.remove(); go('map'); setChase(true); N.keepScreen(true);
+  }
+  drawRoute(r, false); renderFollow();
+}
+function stopFollow() { cmd('stopFollow'); follow = null; N.delete('follow.json'); N.keepScreen(false); shown.clearLayers(); $('#follow').hidden = true; if (openRoute) drawRoute(openRoute, false); }
+function renderFollow() {
+  const f = $('#follow'); f.hidden = !follow; if (!follow) return;
+  const tot = follow.cum[follow.cum.length - 1]; let a = 'Buscando GPS', b = follow.r.name, off = false;
+  if (fresh()) {
+    const l = Geo.locate(follow.r.pts, follow.cum, [pos.lat, pos.lon], follow.at);
+    off = l.d > 40 + (pos.acc || 0);
+    if (off) { a = l.d > 1000 ? `A ${km(l.d)} km de la ruta` : `A ${num(l.d)} m de la ruta`; }
+    else { follow.at = l.at; const q = tot - l.at; a = q < 30 && tot > 100 ? 'Has llegado' : `Quedan ${km(q)} km`; const m = remaining(follow, l.at); b = q < 30 ? follow.r.name : `${m.ele ? `+${num(m.up)} m. ` : ''}Llegada sobre las ${hour(Date.now() + m.secs * 1000)}`; }
+  }
+  f.classList.toggle('off', off);
+  f.innerHTML = `<div><b>${a}</b><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b)}</span></div><button class="x" aria-label="Dejar de seguir">${X}</button>`;
+  f.querySelector('.x').onclick = () => ask('¿Dejar de seguir la ruta?', 'Si estás grabando, la grabación continúa.', 'Dejar de seguir', stopFollow);
+}
+
+// ---------- Senderos senalizados (OpenStreetMap) ----------
+const KIND = { hiking: 'Senderismo', foot: 'Paseo', mtb: 'BTT', bicycle: 'Bici de carretera' };
+let httpId = 0; const waiting = {};
+const post = (url, type, body) => new Promise((ok, no) => { const id = ++httpId; waiting[id] = { ok, no }; N.post(id, url, type, body); });
+const overpass = async q => { const f = () => post('https://overpass-api.de/api/interpreter', 'application/x-www-form-urlencoded', 'data=' + encodeURIComponent(q)); let r; try { r = await f(); } catch { await new Promise(k => setTimeout(k, 1500)); r = await f(); } if (!Array.isArray(r.elements)) throw Error('overpass'); return r.elements; }; // suele ir cargado: un reintento
+const openbeta = async q => { const r = await post('https://api.openbeta.io/', 'application/json', JSON.stringify({ query: q })); if (!r.data) throw Error('openbeta'); return r.data; };
+const box = () => { const b = map.getBounds(); return [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(v => +v.toFixed(4)); };
+async function findTrails() {
+  if (map.getZoom() < 11) return toast('Acerca más el mapa a la zona que te interesa');
+  toast('Buscando senderos señalizados…');
+  try {
+    const e = await overpass(`[out:json][timeout:30];relation["type"="route"]["route"~"^(hiking|foot|mtb|bicycle)$"](${box().join()});out tags 80;`);
+    if (!idleMap()) return;
+    closeSheet(); found = e.map(x => ({ id: x.id, t: x.tags || {} })).filter(x => x.t.name || x.t.ref).sort((a, b) => (a.t.ref || a.t.name).localeCompare(b.t.ref || b.t.name, 'es', { numeric: true }));
+    go('map');
+  } catch { toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.'); }
+}
+function renderFound() {
+  sheet.hidden = false; sheet.scrollTop = 0;
+  sheet.innerHTML = `<div class="head"><div><h2>${found.length ? 'Senderos en esta zona' : 'Sin senderos señalizados aquí'}</h2><span class="small mut">${found.length ? 'Datos de OpenStreetMap' : 'Mueve el mapa y busca otra vez.'}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
+    ${found.map((f, i) => `<button class="item" data-i="${i}"><span class="ref">${esc(f.t.ref || '·')}</span><div><strong>${esc(f.t.name || f.t.ref)}</strong><span class="small mut">${KIND[f.t.route]}${parseFloat(f.t.distance) ? `, ${num(parseFloat(f.t.distance), 1)} km` : ''}</span></div></button>`).join('')}`;
+  $('#close').onclick = closeSheet;
+  sheet.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
+    const f = found[b.dataset.i]; b.disabled = true; toast('Cargando el trazado…');
+    try {
+      const e = (await overpass(`[out:json][timeout:30];relation(${f.id});out geom;`))[0];
+      const w = (e.members || []).filter(m => m.type === 'way' && m.geometry && !/alternat|excursion|approach|connection/.test(m.role)).map(m => m.geometry.filter(Boolean).map(g => [g.lat, g.lon]));
+      const pts = Geo.joinWays(w); if (pts.length < 2) throw 0; if (!idleMap() || !found || !found.includes(f)) return;
+      openRoute = { id: 'osm' + f.id, temp: true, name: [f.t.ref, f.t.name].filter(Boolean).join(' '), act: KIND[f.t.route], diff: '', desc: [f.t.description, 'Trazado © colaboradores de OpenStreetMap'].filter(Boolean).join('\n'), date: Date.now(), pts, wps: [] };
+      setChase(false); renderRoute(); drawRoute(openRoute);
+    } catch { b.disabled = false; toast('No se ha podido cargar este sendero'); }
+  });
+}
+
+// ---------- Escalada y boulder ----------
+let openCrag = null, foundCrags = null, libMode = 'routes', cragBand = '', cragSort = 'wall', cragQ = '';
+let crags = load('crags.json', []);
+const cragPins = L.layerGroup().addTo(map), accessLayer = L.layerGroup().addTo(map);
+const FACE = { N: 'Norte', NE: 'Noreste', E: 'Este', SE: 'Sureste', S: 'Sur', SW: 'Suroeste', W: 'Oeste', NW: 'Noroeste' };
+const ROCK = { limestone: 'Caliza', granite: 'Granito', sandstone: 'Arenisca', conglomerate: 'Conglomerado', basalt: 'Basalto', gneiss: 'Gneis', quartzite: 'Cuarcita', schist: 'Esquisto', slate: 'Pizarra' };
+const mine = id => crags.find(c => c.id === id);
+const many = c => { const n = Math.max(c.climbs.length, c.count || 0), [a, b] = c.boulder ? ['bloque', 'bloques'] : ['vía', 'vías']; return n ? `${num(n)} ${n === 1 ? a : b}` : c.boulder ? 'Boulder' : 'Sin vías anotadas'; };
+function saveCrag(c) { delete c.temp; c.climbs.forEach(v => { if (!v.id) v.id = newId(); }); crags = crags.filter(x => x.id !== c.id).concat(c); drawCrags(); return save('crags.json', crags); }
+function drawCrags() {
+  cragPins.clearLayers(); const seen = new Set();
+  for (const c of crags.concat(foundCrags || [])) {
+    if (seen.has(c.id)) continue; seen.add(c.id);
+    cragPins.addLayer(L.marker([c.lat, c.lon], { title: c.name, icon: L.divIcon({ className: '', html: `<div class="crag${c.boulder ? ' bl' : ''}${openCrag && openCrag.id === c.id ? ' sel' : ''}"><svg viewBox="0 0 24 24">${c.boulder ? '<path d="M4 18 6 10l6-5 7 5 1 8z"/>' : '<path d="M6 20V9l5-5 7 4v12M11 20v-6"/>'}</svg></div>`, iconSize: [34, 34] }) }).on('click', () => plan ? planTap({ latlng: { lat: c.lat, lng: c.lon } }) : showCrag(mine(c.id) || c)));
+  }
+}
+async function findCrags() {
+  if (map.getZoom() < 10) return toast('Acerca más el mapa a la zona que te interesa');
+  toast('Buscando sectores…'); const b = box();
+  const [o, t] = await Promise.allSettled([overpass(Climb.osmQuery(b.join())).then(Climb.fromOsm), openbeta(Climb.betaQuery(b)).then(d => Climb.fromBeta(d.cragsWithin))]);
+  if (o.status === 'rejected' && t.status === 'rejected') return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
+  if (!idleMap()) return;
+  const m = map.getCenter(), l = Climb.merge(o.value || [], t.value || []);
+  closeSheet(); foundCrags = l.sort((x, y) => Geo.dist([m.lat, m.lng], [x.lat, x.lon]) - Geo.dist([m.lat, m.lng], [y.lat, y.lon]));
+  drawCrags(); go('map');
+  if (o.status === 'rejected') toast('OpenStreetMap no responde: puede faltar información'); else if (t.status === 'rejected') toast('OpenBeta no responde: puede faltar información');
+}
+const cragRow = (c, a) => `<button class="item" ${a}><span class="ref">${c.boulder ? 'Bloque' : 'Vías'}</span><div><strong>${esc(c.name)}</strong><span class="small mut">${esc([c.parent, many(c)].filter(Boolean).join(', '))}</span></div></button>`;
+function renderFoundCrags() {
+  drawCrags(); sheet.hidden = false; sheet.scrollTop = 0; const l = foundCrags;
+  sheet.innerHTML = `<div class="head"><div><h2>${l.length ? `${num(l.length)} ${l.length === 1 ? 'sector' : 'sectores'} en esta zona` : 'No hay sectores registrados aquí'}</h2><span class="small mut">${l.length ? 'Datos de OpenStreetMap y OpenBeta' : 'Puedes añadir el tuyo con lo que sepas.'}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
+    ${l.slice(0, 200).map((c, i) => cragRow(c, `data-i="${i}"`)).join('')}<div class="row"><button class="b" id="add">Añadir un sector mío</button></div>`;
+  $('#close').onclick = closeSheet; $('#add').onclick = () => editCrag();
+  sheet.querySelectorAll('[data-i]').forEach(b => b.onclick = () => showCrag(mine(l[b.dataset.i].id) || l[b.dataset.i]));
+}
+async function showCrag(c) {
+  vanOn = false; foundVans = null; drawVans();
+  plan = null; found = null; openRoute = null; cursor.remove(); if (!follow) shown.clearLayers();
+  if (!mine(c.id)) c.temp = true;
+  openCrag = c; cragBand = ''; setChase(false); go('map'); drawCrags(); drawAccess(c); map.invalidateSize({ animate: false }); map.setView([c.lat, c.lon], Math.max(map.getZoom(), 15), { animate: false });
+  if (c.uuid && !c.climbs.length && c.count) {
+    toast('Cargando las vías…');
+    try { const a = (await openbeta(Climb.betaDetail(c.uuid))).area; c.climbs = Climb.betaClimbs(a.climbs); c.note = c.note || a.content?.description || ''; if (mine(c.id)) saveCrag(c); if (openCrag === c && tab === 'map') renderCrag(); }
+    catch { toast('No se han podido cargar las vías de este sector'); }
+  }
+}
+function addVias(c) {
+  dlg(`<h2>Añadir ${c.boulder ? 'bloques' : 'vías'}</h2><p class="small">Una por línea, separando con punto y coma: nombre; grado; metros; chapas. Solo el nombre es obligatorio.</p><textarea id="vl" style="min-height:170px" aria-label="Lista de vías" placeholder="${c.boulder ? 'La panza; 6B+' : 'Placa del pino; 6a+; 25; 11'}"></textarea><div class="row"><button class="b" data-x>Cancelar</button><button class="b go" id="ok">Añadir</button></div>`);
+  $('#ok').onclick = () => { const l = Climb.parseList($('#vl').value, c.boulder); if (!l.length) return toast('Escribe al menos un nombre'); c.climbs.push(...l); D.close(); if (saveCrag(c)) { renderCrag(); toast(l.length === 1 ? 'Añadida' : `${l.length} añadidas`); } };
+}
+const libTabs = () => `<button id="cfg" aria-label="Ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button><div class="seg"><button data-m="routes"${libMode === 'routes' ? ' class="on"' : ''}>Rutas</button><button data-m="climb"${libMode === 'climb' ? ' class="on"' : ''}>Escalada</button><button data-m="van"${libMode === 'van' ? ' class="on"' : ''}>Furgo</button></div>`;
+const wireTabs = () => { $('#cfg').onclick = setup; document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { libMode = b.dataset.m; renderLib(); }); };
+// ---------- Lo que llama Android ----------
+window.App = {
+  location(p) {
+    pos = p; const q = [p.lat, p.lon];
+    if (!me) { halo = L.circle(q, { radius: p.acc, color: '#1769d2', weight: 1, fillOpacity: .1, interactive: false }).addTo(map); me = L.marker(q, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), interactive: false, zIndexOffset: 1000 }).addTo(map); }
+    halo.setLatLng(q).setRadius(p.acc); me.setLatLng(q); me.setOpacity(fresh() ? 1 : .45);
+    pointer();
+    if (chase) map.getZoom() < 14 ? map.setView(q, 15) : map.panTo(q);
+    if (follow) renderFollow();
+  },
+  heading(h) { head = h; pointer(); },
+  restore, update, updateState, backedUp(ok) { if (!ok) toast('No se ha podido hacer la copia. ¿Queda espacio en el móvil?'); },
+  permission(ok) {
+    const f = afterPerm; afterPerm = null;
+    if (ok) return f && needGps(f);
+    ask('Falta el permiso de ubicación', 'Sin la ubicación precisa no se puede grabar ni seguir rutas. Puedes darlo en los ajustes de la app.', 'Abrir ajustes', () => N.openSettings('app'));
+  },
+  incoming() {
+    const s = N.takeGpx(); let l = [];
+    if (/^\uFEFF?\s*\{/.test(s)) { let j = null; try { j = JSON.parse(s.replace(/^\uFEFF/, '')); } catch { } return j && j.sitios ? importVans(j) : importCrags(s); }
+    try { l = Geo.parseGpx(s); } catch { }
+    if (!l.length) return toast('Ese archivo no es un GPX con una ruta');
+    let id; for (const r of l) { const x = { id: newId(), name: (r.name || 'Ruta importada').slice(0, 120), act: 'Senderismo', diff: 'Moderada', desc: r.desc, date: r.pts[0][3] || Date.now(), pts: r.pts, wps: r.wps }; if (!putRoute(x)) return; id = x.id; }
+    if (D.open) D.close();
+    if (l.length === 1) view(id); else go('lib');
+    toast(l.length === 1 ? 'Ruta importada' : `${l.length} rutas importadas`);
+  },
+  progress(n, t) { const p = $('#dp'); if (p) p.textContent = `${num(n)} de ${num(t)} imágenes`; },
+  downloaded(ok, bad, cancel) { dl = false; if ($('#dp') && D.open) D.close(); toast(cancel ? 'Descarga cancelada' : bad ? `Mapa descargado, faltan ${num(bad)} imágenes. Repite la descarga para completarlo.` : 'Mapa listo para usar sin cobertura'); },
+  resume() { poll(); },
+  http(id) { const w = waiting[id]; delete waiting[id]; const t = N.takeHttp(id); if (!w) return; try { w.ok(JSON.parse(t)); } catch (e) { w.no(e); } },
+  back() { if (D.open) D.close(); else if (topoOpen) closeTopo(); else if (plan && tab === 'map') $('#close').click(); else if (vanOn && tab === 'map') closeSheet(); else if (tab === 'map' && openCrag && foundCrags) { openCrag = null; renderFoundCrags(); } else if (tab === 'map' && (openCrag || foundCrags)) closeSheet(); else if (tab === 'map' && (openRoute || found)) { const o = openRoute; if (o && o.temp && found) { openRoute = null; if (follow) drawRoute(follow.r, false); else shown.clearLayers(); cursor.remove(); renderFound(); } else closeSheet(); } else if (tab !== 'map') go('map'); else return false; return true; },
+};
+night(); initExtras(); drawCrags(); drawVans(); poll(); setInterval(() => { if (!document.hidden) poll(); }, 1000); // con la pantalla apagada graba el servicio: no gastar bateria
+if (rec.state.meta) pins(recPins, rec.draft.wps);
+const kept = load('follow.json', null);
+if (kept && rec.state.following) { startFollow(kept, true); N.keepScreen(true); }
+go(rec.state.meta ? 'rec' : 'map');
+if (kept && !rec.state.following) { ask('¿Sigues con la ruta?', `Estabas siguiendo «${kept.name}» cuando se cerró la app.`, 'Seguir', () => needGps(() => startFollow(kept))); D.querySelector('[data-x]').onclick = () => { D.close(); N.delete('follow.json'); }; }
+if (N.crash() && !D.open) { ask('La app se cerró por un error', 'Si envías el informe se podrá corregir. No lleva tus rutas ni tu posición.', 'Enviar informe', () => { N.shareText(report()); N.clearCrash(); }); D.querySelector('[data-x]').onclick = () => { D.close(); N.clearCrash(); }; }
+N.ready();
+if (!rec.state.meta && Date.now() - (settings.checked || 0) > 6 * 36e5) setTimeout(() => N.checkUpdate(false), 4000);

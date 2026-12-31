@@ -1,0 +1,29 @@
+# El Montañero Ripolletense
+
+App Android personal para grabar, guardar y seguir rutas. Sin cuentas ni servidor: todo se queda en el móvil.
+
+## Conseguir el APK
+
+**Con Android Studio (gratis):** abre esta carpeta con *File > Open*, espera a que termine de sincronizar, conecta el móvil por USB con la depuración activada y pulsa *Run*. Para obtener el archivo: *Build > Build APK(s)*; queda en `app/build/outputs/apk/debug/app-debug.apk`.
+
+**Con GitHub:** cada subida a `main` compila la app, la firma y la publica en *Releases*. La app del móvil lo detecta y ofrece actualizar. Hay que subir `versionCode` y `versionName` en `app/build.gradle` y contar los cambios en `NOVEDADES.md`.
+
+La firma está en el secreto `KEYSTORE_B64` del repositorio. No la subas nunca como archivo y guarda una copia: sin ella no se puede actualizar.
+
+## Antes de fiarte de ella en la montaña
+
+Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajustes de batería de El Montañero Ripolletense, elige «Sin restricciones».
+
+## Dónde está cada cosa
+
+- `app/src/main/assets/`: interfaz (`app.js`, `app.css`) y cálculos (`geo.js`).
+- `app/src/main/assets/climb.js`: lectura de sectores y vías de escalada.
+- `app/src/main/assets/crag.js`: ficha de sector, croquis, acceso, sol, diario y material.
+- `app/src/main/assets/setup.js`: ajustes, comprobaciones, informe de errores y copia completa.
+- `app/src/main/assets/camper.js`: sitios de furgo y camper.
+- `TrackService.java`: grabación en segundo plano y aviso de desvío.
+- `MainActivity.java`: permisos, archivos y mapas sin cobertura.
+
+## Datos y licencias
+
+Caminos: BRouter. Tiempo y altitud: Open-Meteo.com (CC BY 4.0, uso no comercial). Lugares: Nominatim. Escalada: © colaboradores de OpenStreetMap (ODbL) y OpenBeta (CC0). Mapas: © Instituto Geográfico Nacional (CC BY 4.0) y © colaboradores de OpenStreetMap (ODbL). Mapa de senderos © OpenTopoMap (CC-BY-SA). Leaflet (BSD-2). Tipografías Barlow y Ranchers (OFL).

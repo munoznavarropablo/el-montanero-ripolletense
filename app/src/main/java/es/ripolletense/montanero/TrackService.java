@@ -1,0 +1,315 @@
+package es.ripolletense.montanero;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.location.OnNmeaMessageListener;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.speech.tts.TextToSpeech;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Graba el track y vigila el seguimiento de rutas aunque la pantalla este apagada.
+ * Cada punto se anade a rec.csv en cuanto llega: si el sistema mata la app no se pierde nada.
+ */
+public class TrackService extends Service implements LocationListener, OnNmeaMessageListener {
+    static final String REC = "rec.csv", META = "rec.json", FOLLOW = "follow.json";
+    static final float MAX_ACC = 35f, MIN_STEP = 3f;
+    static final double OFF_ROUTE = 40;
+
+    /** Puntos "lat,lon,alt,ms,precision,tramo". Compartida con la interfaz; se accede con synchronized. */
+    static final List<String> points = new ArrayList<>();
+    static volatile boolean running, recording, paused, following;
+    static volatile double deviation = -1;
+
+    private LocationManager lm;
+    private PowerManager.WakeLock wake;
+    private Location last;
+    private double dist;
+    private int seg;
+    private long lastNote, lastAlert, mslAt;
+    private double msl, geoid = Double.NaN;
+    private boolean rawAlt;
+    private int blind;
+    private int offCount;
+    private TextToSpeech tts;
+    private double[] route = new double[0];
+
+    static void clear(Context c) {
+        synchronized (points) { points.clear(); }
+        new File(c.getFilesDir(), REC).delete();
+        new File(c.getFilesDir(), META).delete();
+    }
+
+    /** Recupera en memoria una grabacion que quedo a medias. */
+    static void restore(Context c) {
+        synchronized (points) {
+            if (!points.isEmpty()) return;
+            File f = new File(c.getFilesDir(), REC);
+            if (!f.exists()) return;
+            try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+                for (String l; (l = r.readLine()) != null; ) if (l.split(",").length == 6) points.add(l);
+            } catch (Exception ignored) { }
+        }
+    }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public void onCreate() {
+        lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("rec", "Grabación en curso", NotificationManager.IMPORTANCE_LOW));
+        NotificationChannel al = new NotificationChannel("off", "Aviso de desvío", NotificationManager.IMPORTANCE_HIGH);
+        al.enableVibration(true);
+        al.setVibrationPattern(new long[]{0, 400, 200, 400});
+        nm.createNotificationChannel(al);
+        wake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "montanero:track");
+        wake.setReferenceCounted(false);
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int id) {
+        String a = intent == null ? "restore" : String.valueOf(intent.getAction());
+        // Hay que pasar a primer plano antes de nada, tambien cuando vamos a parar.
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(1, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            else startForeground(1, note());
+        } catch (Exception e) {
+            recording = following = false;
+            stopSelf(); // los puntos siguen en rec.csv: la app ofrecera continuar
+            return START_NOT_STICKY;
+        }
+        switch (a) {
+            case "rec":
+            case "restore":
+                if (a.equals("rec") || new File(getFilesDir(), META).exists()) {
+                    if (!recording) { restore(this); resumeFromPoints(); }
+                    recording = true;
+                    paused = a.equals("restore") && prefs().getBoolean("paused", false);
+                }
+                if (a.equals("restore")) loadRoute();
+                break;
+            case "pause": paused = true; last = null; break;
+            case "resume": paused = false; last = null; seg++; break;
+            case "stopRec": recording = false; paused = false; break;
+            case "follow": loadRoute(); break;
+            case "stopFollow":
+                following = false; deviation = -1; route = new double[0];
+                new File(getFilesDir(), FOLLOW).delete();
+                getSystemService(NotificationManager.class).cancel(2);
+                break;
+            default: break;
+        }
+        prefs().edit().putBoolean("paused", recording && paused).apply();
+        if (!recording && !following) { stopSelf(); return START_NOT_STICKY; }
+        if (tts == null && voice()) tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS && tts != null) tts.setLanguage(new Locale("es", "ES")); });
+        if (!listen()) { recording = following = false; stopSelf(); return START_NOT_STICKY; }
+        notifyNow();
+        return START_STICKY;
+    }
+
+    private void resumeFromPoints() {
+        synchronized (points) {
+            dist = 0; seg = 0; last = null;
+            double[] p = null; int ps = -1;
+            for (String l : points) {
+                String[] f = l.split(",");
+                double[] q = {Double.parseDouble(f[0]), Double.parseDouble(f[1])};
+                int s = Integer.parseInt(f[5]);
+                if (p != null && s == ps) dist += metres(p[0], p[1], q[0], q[1]);
+                p = q; ps = s;
+            }
+            if (ps >= 0) seg = ps + 1;
+        }
+    }
+
+    private void loadRoute() {
+        File f = new File(getFilesDir(), FOLLOW);
+        if (!f.exists()) return;
+        try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+            StringBuilder sb = new StringBuilder();
+            for (String l; (l = r.readLine()) != null; ) sb.append(l);
+            JSONArray a = new JSONObject(sb.toString()).getJSONArray("line");
+            route = new double[a.length()];
+            for (int i = 0; i < route.length; i++) route[i] = a.getDouble(i);
+            following = route.length >= 4;
+            offCount = 0; lastAlert = 0;
+        } catch (Exception e) { following = false; }
+    }
+
+    private android.content.SharedPreferences prefs() { return getSharedPreferences("app", MODE_PRIVATE); }
+
+    private boolean voice() { return prefs().getBoolean("voice", false); }
+
+    private void say(String text) { if (tts != null && voice()) tts.speak(text, TextToSpeech.QUEUE_ADD, null, "aviso"); }
+
+    private boolean listen() {
+        if (running) return true;
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this, Looper.getMainLooper());
+            lm.addNmeaListener(this, new Handler(Looper.getMainLooper()));
+            running = true;
+            wake.acquire(24 * 3600 * 1000L);
+            return true;
+        } catch (SecurityException | IllegalArgumentException e) { return false; }
+    }
+
+    @Override public void onDestroy() {
+        lm.removeUpdates(this);
+        lm.removeNmeaListener(this);
+        if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }
+        if (wake.isHeld()) wake.release();
+        running = false;
+    }
+
+    /** El GPS da altura sobre el elipsoide (unos 50 m de mas en Espana); la trama GGA trae la altura sobre el mar. */
+    @Override public void onNmeaMessage(String m, long t) {
+        double v = ggaAltitude(m);
+        if (!Double.isNaN(v)) { msl = v; mslAt = SystemClock.elapsedRealtime(); }
+    }
+
+    static double ggaAltitude(String m) {
+        if (m == null || m.length() < 6 || !m.startsWith("GGA", 3)) return Double.NaN;
+        String[] f = m.split(",");
+        if (f.length < 10 || f[9].isEmpty() || f[6].equals("0")) return Double.NaN;
+        try { return Double.parseDouble(f[9]); } catch (NumberFormatException e) { return Double.NaN; }
+    }
+
+    @Override public void onLocationChanged(Location l) {
+        if (following) checkRoute(l);
+        if (!recording || paused || !l.hasAccuracy() || l.getAccuracy() > MAX_ACC) return;
+        if (last != null) {
+            double d = metres(last.getLatitude(), last.getLongitude(), l.getLatitude(), l.getLongitude());
+            double dt = (l.getTime() - last.getTime()) / 1000.0;
+            if (dt <= 0 || d < Math.max(MIN_STEP, l.getAccuracy() / 3)) return; // parado, el GPS baila: no sumar metros falsos
+            if (d / dt > 80) return; // salto imposible del GPS
+            if ((int) ((dist + d) / 1000) > (int) (dist / 1000)) {
+                int k = (int) ((dist + d) / 1000);
+                say(k == 1 ? "Un kilómetro" : k + " kilómetros");
+            }
+            dist += d;
+        }
+        last = l;
+        double h = altitude(l);
+        String alt = Double.isNaN(h) ? "" : String.format(Locale.US, "%.1f", h);
+        String row = String.format(Locale.US, "%.6f,%.6f,%s,%d,%.0f,%d",
+                l.getLatitude(), l.getLongitude(), alt, l.getTime(), l.getAccuracy(), seg);
+        synchronized (points) { points.add(row); }
+        try (FileWriter w = new FileWriter(new File(getFilesDir(), REC), true)) { w.write(row + "\n"); }
+        catch (Exception ignored) { }
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastNote > 5000) { lastNote = now; notifyNow(); }
+    }
+
+    /** Nunca mezcla las dos referencias de altura en una misma ruta: apareceria una subida falsa de 50 m. */
+    private double altitude(Location l) {
+        if (!rawAlt) {
+            if (mslAt > 0 && SystemClock.elapsedRealtime() - mslAt < 5000) {
+                if (l.hasAltitude()) geoid = l.getAltitude() - msl;
+                return msl;
+            }
+            if (!Double.isNaN(geoid) && l.hasAltitude()) return l.getAltitude() - geoid;
+            if (Build.VERSION.SDK_INT >= 34 && l.hasMslAltitude()) return l.getMslAltitudeMeters();
+            if (++blind < 20 || !l.hasAltitude()) return Double.NaN; // margen para que llegue la trama GGA
+            rawAlt = Double.isNaN(geoid) && mslAt == 0;
+        }
+        return rawAlt && l.hasAltitude() ? l.getAltitude() : Double.NaN;
+    }
+
+    private void checkRoute(Location l) {
+        double min = distanceTo(route, l.getLatitude(), l.getLongitude());
+        deviation = min;
+        float acc = l.hasAccuracy() ? l.getAccuracy() : 0;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (min < OFF_ROUTE + acc) {
+            if (offCount >= 4) { nm.cancel(2); say("Has vuelto a la ruta"); }
+            offCount = 0;
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (++offCount >= 4 && (lastAlert == 0 || now - lastAlert > 60000)) {
+            lastAlert = now;
+            say("Te has desviado de la ruta");
+            nm.notify(2, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("Te has desviado de la ruta")
+                    .setContentText("Estás a " + Math.round(min) + " m del track")
+                    .setColor(0xFFB3241A).setContentIntent(open()).setAutoCancel(true).build());
+        }
+    }
+
+    /** Distancia en metros del punto a la polilinea [lat,lon,lat,lon...]. */
+    static double distanceTo(double[] r, double lat, double lon) {
+        double kx = 111320 * Math.cos(Math.toRadians(lat)), ky = 110574, best = Double.MAX_VALUE;
+        for (int i = 0; i + 3 < r.length; i += 2) {
+            double ax = (r[i + 1] - lon) * kx, ay = (r[i] - lat) * ky, bx = (r[i + 3] - lon) * kx, by = (r[i + 2] - lat) * ky;
+            double dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+            double t = len == 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len));
+            best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+        }
+        return best;
+    }
+
+    static double metres(double la1, double lo1, double la2, double lo2) {
+        double p = Math.PI / 180, a = Math.pow(Math.sin((la2 - la1) * p / 2), 2)
+                + Math.cos(la1 * p) * Math.cos(la2 * p) * Math.pow(Math.sin((lo2 - lo1) * p / 2), 2);
+        return 12742000 * Math.asin(Math.sqrt(a));
+    }
+
+    private PendingIntent open() {
+        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private PendingIntent act(String a, int code) {
+        return PendingIntent.getService(this, code, new Intent(this, TrackService.class).setAction(a), PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private Notification note() {
+        String km = String.format(new Locale("es"), "%.2f km", dist / 1000);
+        Notification.Builder b = new Notification.Builder(this, "rec").setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(recording ? (paused ? "Grabación en pausa" : "Grabando ruta") : "Siguiendo ruta")
+                .setContentText(recording ? km : "Te aviso si te desvías")
+                .setColor(0xFFB3241A).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open());
+        if (recording) b.addAction(new Notification.Action.Builder(null, paused ? "Reanudar" : "Pausar",
+                act(paused ? "resume" : "pause", 1)).build());
+        return b.build();
+    }
+
+    private void notifyNow() { getSystemService(NotificationManager.class).notify(1, note()); }
+
+    // Obligatorios en Android 8 a 10, donde aun no traen implementacion por defecto.
+    @Override public void onStatusChanged(String p, int s, Bundle b) { }
+    @Override public void onProviderEnabled(String p) { }
+    @Override public void onProviderDisabled(String p) { }
+
+    static void write(File f, String s) throws java.io.IOException {
+        File tmp = new File(f.getPath() + ".tmp");
+        try (FileOutputStream o = new FileOutputStream(tmp)) {
+            o.write(s.getBytes(StandardCharsets.UTF_8));
+            o.getFD().sync();
+        }
+        if (!tmp.renameTo(f)) throw new java.io.IOException("rename");
+    }
+}
