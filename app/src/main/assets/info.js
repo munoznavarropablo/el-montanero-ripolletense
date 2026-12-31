@@ -61,19 +61,19 @@ function traits(r) {
 const DIRS = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'];
 const heading = (a, b) => DIRS[Math.round((Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]) * 57.29578 + 360) / 45) % 8];
 async function spot(lat, lon) {
-  if (plan || D.open || topoOpen) return; const q = [+lat.toFixed(5), +lon.toFixed(5)], me = pos && Geo.dist([pos.lat, pos.lon], q);
+  if (plan || D.open || topoOpen) return; spotAt = Date.now(); const q = [+lat.toFixed(5), +lon.toFixed(5)], me = pos && Geo.dist([pos.lat, pos.lon], q);
   dlg(`<div class="head"><div><h2 id="sn">Este punto</h2><span class="small mut" id="sp">Buscando qué hay aquí…</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div><p class="coord" style="font-size:25px">${q[0].toFixed(5)}, ${q[1].toFixed(5)}</p>${me > 30 ? `<p>A ${me < 1000 ? `${num(me)} m` : `${num(me / 1000, 1)} km`} de ti en línea recta, hacia el ${heading([pos.lat, pos.lon], q)}.</p>` : ''}
     <div class="tiles">${tile('ptgo', 'Cómo llegar', 'Con tu app de mapas')}${tile('ptrt', 'Ruta hasta aquí', pos ? 'Desde donde estás' : 'Elige tú la salida')}${tile('ptph', 'Fotos', 'De los alrededores')}${tile('ptsh', 'Compartir', 'Enviar este punto')}</div>`);
   const on = bindIn(D), seq = dseq; on('ptgo', () => { D.close(); N.openUri(`geo:${q[0]},${q[1]}?q=${q[0]},${q[1]}`); }); on('ptph', () => photos('Fotos de los alrededores', [q], 2500));
   on('ptsh', () => N.shareText(`${q[0].toFixed(5)}, ${q[1].toFixed(5)}\nhttps://www.openstreetmap.org/?mlat=${q[0].toFixed(5)}&mlon=${q[1].toFixed(5)}#map=16/${q[0].toFixed(5)}/${q[1].toFixed(5)}`));
-  on('ptrt', () => { D.close(); const from = pos && [pos.lat, pos.lon]; startPlan(); if (from) planTap({ latlng: { lat: from[0], lng: from[1] } }); planTap({ latlng: { lat: q[0], lng: q[1] } }); if (!from) toast('Toca el mapa para seguir la ruta desde aquí'); });
+  on('ptrt', () => { D.close(); leavePlan(() => routeTo(q)); });
   const [e, n] = await Promise.allSettled([get(`https://api.open-meteo.com/v1/elevation?latitude=${q[0]}&longitude=${q[1]}`), get(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${q[0]}&lon=${q[1]}&zoom=16&accept-language=es`)]);
   if (!D.open || dseq !== seq || !$('#sp')) return;
   const h = e.value && e.value.elevation && e.value.elevation[0], a = n.value && !n.value.error && n.value; if (a && a.name) $('#sn').textContent = a.name;
   $('#sp').textContent = [isFinite(h) && h != null && `${num(h)} m de altitud`, a && String(a.display_name || '').split(', ').filter(x => x !== a.name && !/^\d+$/.test(x)).slice(0, 3).join(', ')].filter(Boolean).join('. ') || 'Sin conexión no puedo decirte la altitud ni el lugar.';
 }
 function initInfo() {
-  map.on('moveend', paintDeco); const names = () => $('#map').classList.toggle('near', map.getZoom() >= 14); map.on('zoomend', names); names(); overlays();
+  map.on('moveend', paintDeco); const names = () => { $('#map').classList.toggle('near', map.getZoom() >= 14); $('#map').classList.toggle('names', map.getZoom() >= 13); }; map.on('zoomend', names); names(); overlays();
   $('#slg').onclick = () => { steepInfo(); $('#soff').onclick = () => { settings.steep = false; keep(); overlays(); D.close(); }; };
   const M = $('#map'); let t, x, y; const stop = () => clearTimeout(t); // un dedo quieto algo mas de medio segundo
   M.addEventListener('pointerdown', e => { stop(); if (!e.isPrimary || e.target.closest('.leaflet-marker-icon,.leaflet-control')) return; x = e.clientX; y = e.clientY; t = setTimeout(() => { const b = M.getBoundingClientRect(), p = map.containerPointToLatLng([x - b.left, y - b.top]); spot(p.lat, p.lng); }, 600); });
@@ -86,9 +86,12 @@ function photoItems(j) {
   return ((j.query || {}).pages || []).map(p => { const i = (p.imageinfo || [])[0], c = (p.coordinates || [])[0]; if (!i || !c || i.mime !== 'image/jpeg' || !/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(i.thumburl || '')) return null; const m = i.extmetadata || {}, v = k => noTags(m[k] && m[k].value);
     return { id: p.pageid, lat: c.lat, lon: c.lon, img: i.thumburl, link: /^https:\/\/commons\.wikimedia\.org\//.test(i.descriptionurl || '') ? i.descriptionurl : '', by: v('Artist').slice(0, 80) || 'autor sin nombre', lic: v('LicenseShortName').slice(0, 40), text: (v('ImageDescription') || String(p.title).replace(/^File:|\.\w+$/g, '')).slice(0, 180), year: (/\b(18|19|20)\d\d\b/.exec(v('DateTimeOriginal')) || [''])[0] }; }).filter(Boolean);
 }
+const photoSet = (q, rad) => get(`https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&generator=geosearch&ggscoord=${q[0].toFixed(5)}%7C${q[1].toFixed(5)}&ggsradius=${rad}&ggslimit=40&ggsnamespace=6&prop=imageinfo%7Ccoordinates&colimit=50&iiprop=url%7Cmime%7Cextmetadata&iiurlwidth=500&iiextmetadatafilter=Artist%7CLicenseShortName%7CImageDescription%7CDateTimeOriginal&iiextmetadatalanguage=es`).then(photoItems);
+const photoMemo = new Map();
+async function photosAt(q, rad) { const k = [...q, rad].join(); if (!photoMemo.has(k)) try { photoMemo.set(k, (await photoSet(q, rad)).map(p => ({ ...p, d: Geo.dist(q, [p.lat, p.lon]) })).filter(p => p.d <= rad).sort((a, b) => a.d - b.d)); } catch { return []; } return photoMemo.get(k); }
 async function photos(title, pts, rad, line) {
   toast('Buscando fotos…'); const seq = dseq;
-  const r = await Promise.allSettled(pts.map(q => get(`https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&generator=geosearch&ggscoord=${q[0].toFixed(5)}%7C${q[1].toFixed(5)}&ggsradius=${rad}&ggslimit=40&ggsnamespace=6&prop=imageinfo%7Ccoordinates&colimit=50&iiprop=url%7Cmime%7Cextmetadata&iiurlwidth=500&iiextmetadatafilter=Artist%7CLicenseShortName%7CImageDescription%7CDateTimeOriginal&iiextmetadatalanguage=es`).then(photoItems)));
+  const r = await Promise.allSettled(pts.map(q => photoSet(q, rad)));
   if (dseq !== seq) return; if (r.every(x => x.status === 'rejected')) return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
   const seen = new Set(), cum = line && Geo.cumulative(line); let l = r.flatMap(x => x.value || []).filter(p => !seen.has(p.id) && seen.add(p.id)).map(p => { const a = line ? Geo.locate(line, cum, [p.lat, p.lon]) : { d: Geo.dist(pts[0], [p.lat, p.lon]) }; return { ...p, ...a }; });
   l = l.filter(p => p.d <= (line ? 500 : rad)).sort((a, b) => line ? a.at - b.at : a.d - b.d).slice(0, 60);
@@ -107,7 +110,7 @@ const reviewText = r => r.stars || r.review ? [r.stars && `Valoración: ${r.star
 const translate = t => N.openUri('https://translate.google.com/?sl=auto&tl=es&op=translate&text=' + encodeURIComponent(t.slice(0, 1500)));
 const dayOf = s => { const d = new Date(String(s).slice(0, 10) + 'T12:00'); return isNaN(d) ? '' : day(+d); };
 const comment = (c, i) => `<div class="cmt"><div><b>${esc(c.by || 'Sin nombre')}</b><span class="small mut">${esc(dayOf(c.d))}</span></div>${c.how ? `<span class="how h-${c.how}">Estado: ${HOWWAS[c.how].toLowerCase()}</span>` : ''}${c.title ? `<strong>${esc(c.title)}</strong>` : ''}${c.img ? `<img src="${esc(c.img)}" loading="lazy" alt="">` : ''}${c.t ? `<p>${esc(c.t)}</p>` : ''}<div class="lnk">${c.t ? `<button data-tr="${i}">Traducir</button>` : ''}${c.link ? `<button data-ln="${i}">Ver original</button>` : ''}</div></div>`;
-const wireComments = l => { D.querySelectorAll('.cmt img').forEach(i => { i.onerror = () => i.remove(); }); D.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => translate(l[b.dataset.tr].t)); D.querySelectorAll('[data-ln]').forEach(b => b.onclick = () => { N.openUri(l[b.dataset.ln].link); }); };
+const wireComments = (l, root = D) => { root.querySelectorAll('.cmt img').forEach(i => { i.onerror = () => i.remove(); }); root.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => translate(l[b.dataset.tr].t)); root.querySelectorAll('[data-ln]').forEach(b => b.onclick = () => { N.openUri(l[b.dataset.ln].link); }); };
 function outingItem(d) {
   const L0 = (d.locales || []).filter(x => x && x.title), l = ['es', 'ca', 'en', 'fr'].map(k => L0.find(x => x.lang === k)).find(Boolean) || L0[0]; if (!l) return null;
   return { id: d.document_id, d: d.date_end || d.date_start, how: HOWWAS[d.condition_rating] ? d.condition_rating : '', title: Sources.text(l.title), by: d.author && d.author.name || '', t: Sources.text([l.conditions, l.weather].filter(Boolean).join('\n\n')), link: `https://www.camptocamp.org/outings/${+d.document_id}` };
@@ -131,9 +134,9 @@ async function opinions(r) {
   wireComments(l);
 }
 // Comentarios de un refugio o cabana, de Refuges.info
-async function hutComments(h) {
-  const box = $('#hc'), seq = dseq; if (!box) return; box.innerHTML = '<p class="mut">Buscando comentarios…</p>'; let l;
+async function hutComments(h, root = D) {
+  const box = root.querySelector('#hc'), seq = dseq; if (!box) return; box.innerHTML = '<p class="mut">Buscando comentarios…</p>'; let l;
   try { l = Object.values(await get(`https://www.refuges.info/api/commentaires?id_point=${+h.id}&format_texte=texte`)).filter(c => c && +c.id_point === +h.id).map(c => ({ d: c.date_commentaire, by: c.auteur_commentaire, t: String(c.texte_commentaire || '').replace(/\r/g, '').trim(), img: /^\/photos_points\/[\w-]+\.jpe?g$/.test(c['photo-reduite'] || '') ? 'https://www.refuges.info' + c['photo-reduite'] : '', link: '' })).filter(c => c.t || c.img).sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 12); } catch { l = null; }
-  if (!D.open || dseq !== seq || !box.isConnected) return;
-  box.innerHTML = l ? l.length ? `<h2 class="sub">Comentarios</h2>${l.map(comment).join('')}<p class="small mut">De Refuges.info, CC BY-SA 2.0.</p>` : '<p class="mut">Nadie ha comentado todavía.</p>' : '<p class="mut">No se han podido cargar los comentarios.</p>'; wireComments(l || []);
+  if (!box.isConnected || (root === D && (!D.open || dseq !== seq))) return;
+  box.innerHTML = l ? l.length ? `<h2 class="sub">Comentarios</h2>${l.map(comment).join('')}<p class="small mut">De Refuges.info, CC BY-SA 2.0.</p>` : '<p class="mut">Nadie ha comentado todavía.</p>' : '<p class="mut">No se han podido cargar los comentarios.</p>'; wireComments(l || [], root);
 }

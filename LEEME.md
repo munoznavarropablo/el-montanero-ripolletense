@@ -19,6 +19,9 @@ Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajust
 - `app/src/main/assets/`: interfaz (`app.js`, `app.css`) y cálculos (`geo.js`).
 - `app/src/main/assets/climb.js`: lectura de sectores y vías de escalada.
 - `app/src/main/assets/info.js`: relieve, pendientes, punto pulsado, fotos y opiniones.
+- `app/src/main/assets/vivo.js`: mapa vivo (celdas que se cargan solas), fichas de sitios y mis cimas.
+- `app/src/main/assets/fiesta.js`: medallas, celebraciones, ruta en marcha y pantalla de carga.
+- `app/src/main/assets/arranque.js`: último en cargarse, pone la app en marcha.
 - `app/src/main/assets/sources.js`: IGN, Camptocamp y Refuges.info.
 - `app/src/main/assets/crag.js`: ficha de sector, croquis, acceso, sol, diario y material.
 - `app/src/main/assets/trip.js`: plan de salida, batería, estado de caminos y vías, proyectos y temporizador.
@@ -29,4 +32,4 @@ Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajust
 
 ## Datos y licencias
 
-Caminos: BRouter. Tiempo y altitud: Open-Meteo.com (CC BY 4.0, uso no comercial). Lugares: Nominatim. Senderos oficiales: © Instituto Geográfico Nacional y FEDME (CC BY 4.0). Rutas de montaña y sectores: © autores de Camptocamp (CC BY-SA 3.0). Refugios y sus comentarios: Refuges.info (CC BY-SA 2.0). Relatos de salidas: cada autor en Camptocamp (CC BY-NC-ND 3.0: solo mientras la app sea gratuita y sin publicidad). Fotos: Wikimedia Commons, con autor y licencia en cada una. Pendientes: Terrain Tiles (EU-DEM, SRTM). Escalada: © colaboradores de OpenStreetMap (ODbL) y OpenBeta (CC0). Mapas: © Instituto Geográfico Nacional (CC BY 4.0) y © colaboradores de OpenStreetMap (ODbL). Mapa de senderos © OpenTopoMap (CC-BY-SA). Leaflet (BSD-2). Tipografías Barlow y Ranchers (OFL).
+Caminos: BRouter. Tiempo y altitud: Open-Meteo.com (CC BY 4.0, uso no comercial). Lugares: Nominatim. Senderos oficiales: © Instituto Geográfico Nacional y FEDME (CC BY 4.0). Rutas de montaña y sectores: © autores de Camptocamp (CC BY-SA 3.0). Refugios y sus comentarios: Refuges.info (CC BY-SA 2.0). Relatos de salidas: cada autor en Camptocamp (CC BY-NC-ND 3.0: solo mientras la app sea gratuita y sin publicidad). Fotos: Wikimedia Commons, con autor y licencia en cada una. Resúmenes: Wikipedia (CC BY-SA 4.0). Pendientes: Terrain Tiles (EU-DEM, SRTM). Escalada: © colaboradores de OpenStreetMap (ODbL) y OpenBeta (CC0). Mapas: © Instituto Geográfico Nacional (CC BY 4.0) y © colaboradores de OpenStreetMap (ODbL). Mapa de senderos © OpenTopoMap (CC-BY-SA). Leaflet (BSD-2). Tipografías Barlow y Ranchers (OFL).

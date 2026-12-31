@@ -7,8 +7,8 @@ android {
         applicationId = "es.ripolletense.montanero"
         minSdk = 26
         targetSdk = 34
-        versionCode = 23
-        versionName = "1.17"
+        versionCode = 24
+        versionName = "1.18"
     }
     // En GitHub la firma llega en KEYSTORE_FILE. En Android Studio se usa la del propio PC, que es la misma.
     signingConfigs {

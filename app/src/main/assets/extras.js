@@ -51,16 +51,16 @@ const SUN = '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12
 const skyIcon = c => `<svg viewBox="0 0 24 24">${c <= 1 ? SUN : CLOUD + (c >= 95 ? '<path d="m12 17-2 3h3l-2 3"/>' : c >= 71 && c <= 77 || c >= 85 && c <= 86 ? '<path d="M8 20.5h.01M12 21.5h.01M16 20.5h.01"/>' : c >= 51 ? '<path d="m9 19-1 3M13 19l-1 3M17 19l-1 3"/>' : '')}</svg>`;
 async function weather(r) {
   let top = r.pts[0]; for (const p of r.pts) if ((p[2] ?? -1e9) > (top[2] ?? -1e9)) top = p;
-  dlg('<h2>El tiempo en la ruta</h2><p>Consultando la previsión…</p><div class="row"><button class="b" data-x>Cancelar</button></div>');
+  dlg(`<h2>${r.point ? 'El tiempo' : 'El tiempo en la ruta'}</h2><p>Consultando la previsión…</p><div class="row"><button class="b" data-x>Cancelar</button></div>`);
   let w; const mySeq = dseq;
   try { w = await get(`https://api.open-meteo.com/v1/forecast?latitude=${top[0].toFixed(4)}&longitude=${top[1].toFixed(4)}${top[2] != null ? `&elevation=${Math.round(top[2])}` : ''}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset&forecast_days=6&timezone=auto`); if (!w.daily) throw 0; }
   catch { if (D.open && dseq === mySeq) D.close(); return toast('No se ha podido consultar el tiempo. Comprueba la conexión.'); }
   if (!D.open || dseq !== mySeq) return; // ya esta en otra cosa: no pisarsela
   const d = w.daily, st = r.stats || Geo.stats(r.pts), secs = Geo.estimate(st) * 1.25;
-  dlg(`<h2>El tiempo en la ruta</h2><p class="small mut">${top[2] != null ? `En el punto más alto, a ${num(top[2])} m` : 'En el inicio de la ruta'}</p>${d.time.map((t, i) => {
+  dlg(`<h2>${r.point ? 'El tiempo' : 'El tiempo en la ruta'}</h2><p class="small mut">${r.point ? esc(r.point) + (top[2] != null ? `, a ${num(top[2])} m` : '') : top[2] != null ? `En el punto más alto, a ${num(top[2])} m` : 'En el inicio de la ruta'}</p>${d.time.map((t, i) => {
     const c = d.weather_code[i], g = d.wind_gusts_10m_max[i], warn = [c >= 95 && 'tormenta', g >= 60 && 'viento fuerte', d.temperature_2m_min[i] <= -5 && 'mucho frío', d.temperature_2m_max[i] >= 33 && 'mucho calor'].filter(Boolean), set = new Date(d.sunset[i]).getTime(), go = set - secs * 1000;
-    return `<div class="day${warn.length ? ' bad' : ''}">${skyIcon(c)}<div><b>${i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : new Date(t + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' })}</b><span>${SKY(c)}, ${num(d.temperature_2m_min[i])} a ${num(d.temperature_2m_max[i])} °C<br>Lluvia ${num(d.precipitation_probability_max[i] ?? 0)} %, rachas ${num(g)} km/h${warn.length ? `<br><strong>Atención: ${warn.join(', ')}</strong>` : ''}<br>Se pone el sol a las ${hour(set)}. ${go > new Date(d.sunrise[i]).getTime() ? `Sal antes de las ${hour(go)}.` : 'No da tiempo a hacerla con luz.'}</span></div></div>`;
-  }).join('')}<p class="small mut">La hora de salida incluye un 25 % de margen para paradas. Previsión de Open-Meteo.com (CC BY 4.0). En alta montaña, consulta también el boletín de AEMET o Meteocat.</p><div class="row"><button class="b go" data-x>Cerrar</button></div>`);
+    return `<div class="day${warn.length ? ' bad' : ''}">${skyIcon(c)}<div><b>${i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : new Date(t + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' })}</b><span>${SKY(c)}, ${num(d.temperature_2m_min[i])} a ${num(d.temperature_2m_max[i])} °C<br>Lluvia ${num(d.precipitation_probability_max[i] ?? 0)} %, rachas ${num(g)} km/h${warn.length ? `<br><strong>Atención: ${warn.join(', ')}</strong>` : ''}<br>Se pone el sol a las ${hour(set)}. ${r.point ? '' : go > new Date(d.sunrise[i]).getTime() ? `Sal antes de las ${hour(go)}.` : 'No da tiempo a hacerla con luz.'}</span></div></div>`;
+  }).join('')}<p class="small mut">${r.point ? '' : 'La hora de salida incluye un 25 % de margen para paradas. '}Previsión de Open-Meteo.com (CC BY 4.0). En alta montaña, consulta también el boletín de AEMET o Meteocat.</p><div class="row"><button class="b go" data-x>Cerrar</button></div>`);
 }
 
 // ---- Planificador: se tocan puntos y la ruta va por caminos ----
@@ -129,7 +129,7 @@ function poiBar() { // que es cada icono, y para quitar los que no interesan
   const b = $('#poiBar'); if (!poi || !Object.keys(poi.kinds).length) { b.hidden = true; b.innerHTML = ''; return; }
   b.innerHTML = `<div>${Object.keys(PIC).filter(k => poi.kinds[k]).map(k => `<button data-p="${k}" class="${poi.hasLayer(poi.kinds[k]) ? '' : 'off'}" aria-pressed="${poi.hasLayer(poi.kinds[k])}"><span class="poi p${k === '!' ? 'X' : k}">${PIC[k][1]}</span>${PIC[k][0]}</button>`).join('')}</div><button class="x" aria-label="Quitar los puntos">${X}</button>`; b.hidden = false;
   b.querySelectorAll('[data-p]').forEach(x => x.onclick = () => { const g = poi.kinds[x.dataset.p], on = poi.hasLayer(g); on ? poi.removeLayer(g) : poi.addLayer(g); x.classList.toggle('off', on); x.setAttribute('aria-pressed', !on); });
-  b.querySelector('.x').onclick = () => { poi.remove(); poi = null; poiBar(); };
+  b.querySelector('.x').onclick = () => { poi.remove(); poi = null; poiBar(); paintLive(); };
 }
 const HUTSTATE = { 'Fermé': 'Cerrado', 'Fermée': 'Cerrada', 'Détruit': 'Destruido', 'Détruite': 'Destruida', 'Clé à récupérer': 'Hay que recoger la llave', 'Clef à récupérer': 'Hay que recoger la llave' };
 function joinPoi(o, h) {
@@ -152,7 +152,7 @@ async function findPoi() {
     const g = poi.kinds[p.k] || (poi.kinds[p.k] = L.layerGroup().addTo(poi)), pic = PIC[p.k];
     g.addLayer(L.marker([p.lat, p.lon], { title: p.name || p.what, icon: L.divIcon({ className: '', html: `<div class="poi p${p.k === '!' ? 'X' : p.k}">${pic[1]}</div>${p.name ? `<span class="lb">${esc(p.name)}</span>` : ''}`, iconSize: [30, 30] }) }).on('click', () => plan ? planTap({ latlng: { lat: p.lat, lng: p.lon } }) : showPoi(p)));
   }
-  poiBar();
+  poiBar(); paintLive();
   const n = l.length, bad = ['OpenStreetMap', 'Refuges.info'].filter((_, i) => !r[i] || !r[i].ok);
   toast((n ? `${num(n)} puntos en el mapa. Toca uno para ver qué es.` : 'No hay puntos registrados en esta zona') + (bad.length ? ` ${bad[0]} no responde: puede faltar información.` : ''));
 }

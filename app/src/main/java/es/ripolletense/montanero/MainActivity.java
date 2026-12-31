@@ -69,8 +69,10 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             "https://api.open-meteo.com/v1/", "https://nominatim.openstreetmap.org/search?",
             "https://nco.ign.es/server/rest/services/", "https://api.camptocamp.org/", "https://www.refuges.info/api/",
             "https://nominatim.openstreetmap.org/reverse?", "https://commons.wikimedia.org/w/api.php?"};
+    /** Resumen de un articulo en los idiomas que usan los mapas de por aqui. */
+    static final String WIKI = "https://(es|ca|fr|en|eu|gl|it|de|pt|oc|an|ast)\\.wikipedia\\.org/api/rest_v1/page/summary/[^/?#]+";
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3;
-    static final String UA = "ElMontaneroRipolletense/1.17 (Android; app personal de senderismo)";
+    static final String UA = "ElMontaneroRipolletense/1.18 (Android; app personal de senderismo)";
     static final String CRASH = "crash.txt", NAME = "[A-Za-z0-9_-]+\\.(json|jpg)";
     static final long TILE_LIFE = 30L * 24 * 3600 * 1000;
 
@@ -258,7 +260,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         try (ZipOutputStream z = new ZipOutputStream(out)) {
             if (l != null) for (File f : l) {
                 String k = f.getName();
-                if (!k.matches(NAME) || k.equals("index.json") || k.equals("draft.json") || k.equals("follow.json") || k.equals("errors.json")) continue;
+                if (!k.matches(NAME) || k.equals("index.json") || k.equals("draft.json") || k.equals("follow.json") || k.equals("errors.json") || k.startsWith("celda")) continue;
                 z.putNextEntry(new ZipEntry(k));
                 try (InputStream in = new FileInputStream(f)) { copy(in, z, Long.MAX_VALUE); }
                 z.closeEntry();
@@ -790,6 +792,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
                 try {
                     boolean ok = false;
                     for (String base : SERVICES) ok |= url.startsWith(base);
+                    ok |= url.matches(WIKI);
                     if (!ok) throw new IllegalArgumentException(url);
                     c = (HttpURLConnection) new URL(url).openConnection();
                     c.setConnectTimeout(12000);

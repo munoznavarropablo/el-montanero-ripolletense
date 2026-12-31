@@ -17,7 +17,7 @@ const Sources = (() => {
     ['nco/CaminoDelCid', 1, 'Senderismo', 'Camino del Cid', [38, -3.8, 42.5, -.1]], ['nco/CaminoDelCid_BTT', 1, 'BTT', 'Camino del Cid', [38, -3.8, 42.5, -.1]], ['nco/CaminosGuadalupe', 1, 'Senderismo', 'Camino a Guadalupe', [37.3, -6.5, 40.5, -3.5]], ['nco/ViaDeLaPlata', 2, 'Gravel', 'Vía de la Plata', [37.2, -6.6, 43.6, -5.5]], ['nco/CaminoDeLaPasion_BTT', 1, 'BTT', 'Camino de la Pasión', [37.1, -5.9, 37.7, -3.8]]];
   const ignLayers = b => LAYERS.filter(l => b[0] <= l[4][2] && b[2] >= l[4][0] && b[1] <= l[4][3] && b[3] >= l[4][1]);
   const ignBase = l => `${NCO}${encodeURI(l[0])}/MapServer/${l[1]}/query?`;
-  const ignList = (l, b) => `${ignBase(l)}where=1%3D1&geometry=${[b[1], b[0], b[3], b[2]].join()}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0006&geometryPrecision=4&f=json`; // trazado aproximado, solo para dibujarlo
+  const ignList = (l, b, tol = .0006, dec = 4) => `${ignBase(l)}where=1%3D1&geometry=${[b[1], b[0], b[3], b[2]].join()}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&outSR=4326&maxAllowableOffset=${tol}&geometryPrecision=${dec}&f=json`; // trazado aproximado, solo para dibujarlo
   // «PR-C 059. Sendero de Vallfogona» -> ref «PR-C 59», nombre «Sendero de Vallfogona»
   function ignName(s) {
     const m = /^((?:GR|PR|SL)[-\s]?[A-Z]{0,3}\s*[\d.]*\d(?:\s?[A-Z]\b)?)\s*[.:]\s*(.+)$/i.exec(s); if (!m) return { ref: '', name: s };
