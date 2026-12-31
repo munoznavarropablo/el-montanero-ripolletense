@@ -11,4 +11,4 @@ if (N.crash() && !D.open) { ask('La app se cerró por un error', 'Si envías el 
 N.ready(); window.arrancada = true;
 if (settings.trip) { const p = settings.trip, f = t => String(t > Date.now() ? t : 0); if (p.back > Date.now()) N.remind(f(p.turn), f(p.back)); } // al reiniciar el movil se pierden las alarmas
 { const v = phone().version; if (v && settings.ver !== v) { if (settings.ver || settings.checked) setTimeout(() => toast(`Actualizada a la versión ${v}`), 900); settings.ver = v; keep(); } }
-autoUpdate();
+outToday(); autoUpdate();

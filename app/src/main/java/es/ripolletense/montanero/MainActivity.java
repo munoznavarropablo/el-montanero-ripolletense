@@ -72,7 +72,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     /** Resumen de un articulo en los idiomas que usan los mapas de por aqui. */
     static final String WIKI = "https://(es|ca|fr|en|eu|gl|it|de|pt|oc|an|ast)\\.wikipedia\\.org/api/rest_v1/page/summary/[^/?#]+";
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3;
-    static final String UA = "ElMontaneroRipolletense/1.19 (Android; app personal de senderismo)";
+    static final String UA = "ElMontaneroRipolletense/1.20 (Android; app personal de senderismo)";
     static final String CRASH = "crash.txt", NAME = "[A-Za-z0-9_-]+\\.(json|jpg)";
     static final long TILE_LIFE = 30L * 24 * 3600 * 1000;
 

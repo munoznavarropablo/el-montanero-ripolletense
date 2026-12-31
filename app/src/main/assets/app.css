@@ -267,3 +267,11 @@ body.feeding #bSearch svg{animation:look 1s infinite ease-in-out}
 .night .fd{border-color:#6b5c48;color:#f0dfba}.night .fd.v0{border-left-color:#7f8240}.night .fd.v1{border-left-color:#e9a52b}.night .fd.v2{border-left-color:#b3241a}
 .md .kb{align-self:flex-start;margin-top:3px}
 @media (max-width:360px){.seg button{font-size:16px}}
+
+/* ---- 1.20: donde voy y salidas ---- */
+dialog .pick.hot,.night dialog .pick.hot{background:var(--mark)}dialog .pick.hot b,dialog .pick.hot span,.night dialog .pick.hot b,.night dialog .pick.hot span{color:#fcf0d2!important}
+.sem{width:40px;height:40px;border-radius:50%;border:2.5px solid var(--ink);display:grid;place-items:center;flex:none;font:600 20px BC;font-style:normal;color:#fcf0d2}.s0{background:#7f8240}.s1{background:#e9a52b}.sem.s1{color:#211d1a}.s2{background:#b3241a}
+.wi span{display:block}.wait{text-align:center;padding:14px 0}.wait img{width:92px;animation:pk 1.1s ease-in-out infinite}.wait p{color:var(--mut);margin:8px 0 0}@keyframes pk{50%{transform:translateY(-7px) rotate(-3deg)}}
+.wkd{display:flex;gap:4px;margin:12px 0 4px}.wkd button{text-decoration:none;flex:1;min-width:0;min-height:52px;border:2px solid var(--ink);border-radius:9px;color:#fcf0d2;opacity:.72;padding:2px 0}.wkd .s1{color:#211d1a}.wkd .on{opacity:1;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}.wkd b,.wkd span{display:block;line-height:1.2}
+.dt{min-width:52px;text-align:center;line-height:1.1;flex:none}.dt b{display:block;font:600 22px/1 BC}.when{font-size:18px;margin:10px 0 6px}.nxt{border:2.5px solid var(--ink);border-radius:13px;background:var(--soft);padding:0 12px;margin:0 0 14px}.nxt .item{border:0}
+.night .nxt,.night .sem,.night .wkd button{border-color:#6b5c48}@media (prefers-reduced-motion:reduce){.wait img{animation:none}}

@@ -1,17 +1,18 @@
-Vías ferratas, con todo lo necesario.
+¿Dónde voy? La app compara el tiempo y te propone sitios.
 
-Directorio
-- 202 ferratas de España, Portugal, Andorra y el Pirineo francés dentro de la app: se ven también sin cobertura. Salen en el mapa y en Guardado, en su propia pestaña.
-- Filtra por grado, con puente, con tirolina o las que te faltan, de más cerca a más lejos.
-- ¿Vas a los Alpes? Busca las de allí desde el mapa.
+¿Dónde voy?
+- Elige el día y qué quieres hacer: andar, escalar o ferrata.
+- Mira hora a hora tus rutas, tus sectores, las ferratas y rutas publicadas de alrededor, y pone primero las que tienen buen tiempo.
+- Tú pones la distancia y el grado máximo de ferrata.
+- Toca un sitio y verás toda la semana de un vistazo.
 
-Cada ferrata
-- Grado explicado, metros, puentes, tirolinas, orientación y trazado con acceso, vuelta y escapes, cuando están publicados.
-- «¿Puedo ir?»: el tiempo hora a hora para ferrata, con tormentas, lluvia, viento, hielo y sol en la pared.
-- Avisa si consta como cerrada.
-- Repaso de seguridad a pie de vía y lista de material.
+Mis salidas
+- Apunta una salida desde una ruta, un sector o una ferrata: día, hora, punto de encuentro y quién viene.
+- Invita a tu gente por WhatsApp con el sitio, el mapa y el tiempo previsto.
+- La próxima sale en Guardado, y la app te la recuerda al entrar el día antes.
+- Cuando pase, apúntala como hecha con un toque.
 
-Lo tuyo
-- Por hacer, hechas, con quién, cuánto tardaste, estrellas y notas.
-- Pon tú el grado, los horarios, los escapes y los cierres. O añade una que falte.
-- Tres medallas nuevas.
+Mejoras
+- El tiempo de las ferratas cuenta solo las horas de luz y avisa si la roca puede seguir mojada.
+- Arreglado: Opiniones fallaba en las ferratas guardadas como ruta.
+- Las versiones nuevas se detectan antes.

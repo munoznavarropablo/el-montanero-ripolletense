@@ -43,7 +43,7 @@ function restore(n) {
   const c = rd('crags.json', []), v = rd('vans.json', []);
   ask('¿Restaurar esta copia?', `Trae ${n} archivos, con ${c.length} ${c.length === 1 ? 'sector' : 'sectores'} y ${v.length} ${v.length === 1 ? 'sitio' : 'sitios'}. Lo que coincida con lo que ya tienes se sustituye; lo demás no se toca.`, 'Restaurar', () => {
     const join = (a, b) => a.filter(x => !b.some(y => y.id === x.id)).concat(b), k = rd('kit.json', null);
-    if (!save('crags.json', join(crags, c)) || !save('vans.json', join(vans, v)) || !save('cimas.json', join(cimas, rd('cimas.json', []))) || !save('misferratas.json', join(ferr, rd('misferratas.json', [])))) return N.dropRestore();
+    if (!save('crags.json', join(crags, c)) || !save('vans.json', join(vans, v)) || !save('cimas.json', join(cimas, rd('cimas.json', []))) || !save('misferratas.json', join(ferr, rd('misferratas.json', []))) || !save('salidas.json', join(outs, rd('salidas.json', [])))) return N.dropRestore();
     if (k) save('kit.json', k);
     const bad = N.applyRestore(); if (bad) return toast(`No se han podido recuperar ${bad} archivos`);
     location.reload();
@@ -72,7 +72,7 @@ function goBack() {
 let updating = false, looked = 0;
 const busy = () => rec.state.meta || follow || plan || D.open; // en plena salida o con un cuadro abierto
 function autoUpdate() { // al entrar en la app y al volver a ella
-  if (Date.now() - looked < 6e5 || busy()) return;
+  if (Date.now() - looked < 12e4 || busy()) return;
   looked = Date.now(); setTimeout(() => N.checkUpdate(false), 1500);
 }
 function update(u, manual) { // objeto: hay version; null: al dia; false: no se pudo mirar

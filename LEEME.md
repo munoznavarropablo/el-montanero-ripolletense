@@ -23,6 +23,7 @@ Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajust
 - `app/src/main/assets/fiesta.js`: medallas, celebraciones, ruta en marcha y pantalla de carga.
 - `app/src/main/assets/ferlista.js`: directorio de ferratas (datos © colaboradores de OpenStreetMap, ODbL, y Camptocamp, CC BY-SA 3.0).
 - `app/src/main/assets/ferdatos.js` y `ferrata.js`: lectura de ferratas, y sus pantallas.
+- `app/src/main/assets/salida.js`: «¿Dónde voy?» y agenda de salidas.
 - `app/src/main/assets/arranque.js`: último en cargarse, pone la app en marcha.
 - `app/src/main/assets/sources.js`: IGN, Camptocamp y Refuges.info.
 - `app/src/main/assets/crag.js`: ficha de sector, croquis, acceso, sol, diario y material.

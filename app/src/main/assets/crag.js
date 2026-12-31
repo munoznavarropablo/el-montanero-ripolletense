@@ -156,7 +156,7 @@ function renderCrag() {
     ${c.temp ? '<div class="row"><button class="b go" id="keepc">Guardar sector</button></div>' : ''}
     <div class="tiles">${c.temp ? tile('goto', 'Cómo llegar', 'Abre tu app de mapas') : tile('acc', 'Acceso', c.park ? (w ? `${km(w.dist)} km a pie, ${hm(Geo.estimate(w))}` : 'Aparcamiento guardado') : 'Aparcar y aproximación')}
       ${tile('cwea', 'Tiempo y sol', sun ? (sun.length ? `Sol hoy de ${hour(sun[0][0])} a ${hour(sun[sun.length - 1][1])}` : 'Hoy a la sombra') : 'Lluvia, viento y sombra')}
-      ${tile('cph', 'Fotos', 'De los alrededores')}${c.temp ? '' : tile('newt', 'Croquis', c.topos && c.topos.length ? 'Añadir otra foto' : 'Foto con las vías')}${c.temp ? '' : tile('cmap', 'Mapa sin cobertura', 'Descargar esta zona')}</div>
+      ${tile('cph', 'Fotos', 'De los alrededores')}${c.temp ? '' : tile('newt', 'Croquis', c.topos && c.topos.length ? 'Añadir otra foto' : 'Foto con las vías')}${c.temp ? '' : tile('cmap', 'Mapa sin cobertura', 'Descargar esta zona') + tile('csal', 'Apuntar salida', 'Quedar con tu gente')}</div>
     ${gear ? `<p class="small"><b>Para todo el sector:</b> ${esc(gear)} como mínimo.</p>` : ''}
     ${c.topos && c.topos.length ? `<div class="strip">${c.topos.map((t, i) => `<button data-t="${i}" aria-label="Ver croquis ${i + 1}">${topoPic(c, t)}</button>`).join('')}</div>` : ''}
     <div class="bar" style="margin:16px 0 6px"><h2>${c.boulder ? 'Bloques' : 'Vías'}</h2>${c.temp ? '' : '<button class="b" id="addv">Añadir</button>'}</div>
@@ -170,7 +170,7 @@ function renderCrag() {
   const on = bindIn(sheet);
   on('close', closeSheet); on('goto', () => { N.openUri(`geo:${c.lat},${c.lon}?q=${c.lat},${c.lon}(${encodeURIComponent(c.name)})`); });
   on('keepc', () => { if (saveCrag(c)) { renderCrag(); toast('Sector guardado, disponible sin conexión'); } });
-  on('cph', () => photos(c.name, [[c.lat, c.lon]], 1500)); on('acc', () => access(c)); on('cwea', () => cragWeather(c)); on('newt', () => newTopo(c)); on('addv', () => addVias(c)); on('edc', () => editCrag(c)); on('shc', () => shareCrags(c.name, [c], false));
+  on('cph', () => photos(c.name, [[c.lat, c.lon]], 1500)); on('acc', () => access(c)); on('cwea', () => cragWeather(c)); on('csal', () => planPlace({ k: 'E', id: c.id, src: 'e', n: c.name, a: [c.lat, c.lon], sub: many(c), need: 3 })); on('newt', () => newTopo(c)); on('addv', () => addVias(c)); on('edc', () => editCrag(c)); on('shc', () => shareCrags(c.name, [c], false));
   on('cmap', () => { const p = [], k = Math.cos(c.lat * Math.PI / 180); for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) p.push([c.lat + y * .0025, c.lon + x * .0025 / k, null, null, p.length]); offline({ pts: p.concat((c.walk || []).map(q => [q[0], q[1], null, null, -1])) }); });
   on('dlc', () => ask('¿Eliminar este sector?', `Se borrarán «${c.name}», sus croquis, tus notas y su diario. No se puede deshacer.`, 'Eliminar', () => { (c.topos || []).forEach(t => N.delete(t.photo)); crags = crags.filter(x => x.id !== c.id); save('crags.json', crags); closeSheet(); libMode = 'climb'; go('lib'); toast('Sector eliminado'); }));
   const chip = sheet.querySelector('.chips .on'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - 60;
@@ -288,7 +288,7 @@ function kit(k = settings.kit || 'sport') {
 
 // ---- Mis sectores ----
 function renderCrags() {
-  $('#library').innerHTML = `${brand(crags.length)}${libTabs()}<div class="bar"><h1>Mis sectores</h1></div><div class="tiles" style="margin-top:0"><button class="tile" id="dia"><b>Diario</b><span>Tus pegues y tu progreso</span></button><button class="tile" id="kit"><b>Material</b><span>Lista para no olvidar nada</span></button><button class="tile" id="prj"><b>Proyectos</b><span>Tus vías pendientes</span></button><button class="tile" id="tmr"><b>Temporizador</b><span>Descansos y series</span></button></div>
+  $('#library').innerHTML = `${brand(crags.length)}${libTabs()}${nextOut()}<div class="bar"><h1>Mis sectores</h1></div><div class="tiles" style="margin-top:0"><button class="tile" id="dia"><b>Diario</b><span>Tus pegues y tu progreso</span></button><button class="tile" id="kit"><b>Material</b><span>Lista para no olvidar nada</span></button><button class="tile" id="prj"><b>Proyectos</b><span>Tus vías pendientes</span></button><button class="tile" id="tmr"><b>Temporizador</b><span>Descansos y series</span></button></div>
     <div class="row" style="margin-bottom:14px"><button class="b go" id="newc">Nuevo sector</button><button class="b" id="cimp">Importar</button></div>
     ${crags.length ? '<input type="search" id="cq" placeholder="Buscar sector o vía" aria-label="Buscar sector o vía">' : ''}<div id="citems"></div>${crags.length ? '<div class="row"><button class="b" id="cexp">Copia de seguridad</button></div>' : ''}`;
   const draw = () => {
@@ -296,7 +296,7 @@ function renderCrags() {
     $('#citems').innerHTML = l.map(c => cragRow(c, `data-c="${esc(c.id)}"`)).join('') || `<div class="empty">${crags.length ? 'Ningún sector ni vía coincide.' : '<img src="mascota.webp" alt=""><div><h2>Todavía no hay sectores</h2><p>Búscalos desde el buscador del mapa o crea el tuyo y anota sus vías.</p></div>'}</div>`;
     document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { foundCrags = null; showCrag(mine(b.dataset.c)); });
   };
-  wireTabs(); $('#newc').onclick = () => editCrag(); $('#cimp').onclick = () => N.pickGpx(); $('#dia').onclick = diary; $('#kit').onclick = () => kit(); $('#prj').onclick = projects; $('#tmr').onclick = timer;
+  wireTabs(); wireOuts($('#library')); $('#newc').onclick = () => editCrag(); $('#cimp').onclick = () => N.pickGpx(); $('#dia').onclick = diary; $('#kit').onclick = () => kit(); $('#prj').onclick = projects; $('#tmr').onclick = timer;
   if (crags.length) { $('#cq').value = cragQ; $('#cq').oninput = e => { cragQ = e.target.value; draw(); }; $('#cexp').onclick = () => shareCrags('El Montañero Ripolletense - mis sectores', crags, true); } else cragQ = '';
   draw();
 }
