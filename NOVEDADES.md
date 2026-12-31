@@ -1,18 +1,21 @@
-¿Dónde voy? La app compara el tiempo y te propone sitios.
+La actualización de los escaladores.
 
-¿Dónde voy?
-- Elige el día y qué quieres hacer: andar, escalar o ferrata.
-- Mira hora a hora tus rutas, tus sectores, las ferratas y rutas publicadas de alrededor, y pone primero las que tienen buen tiempo.
-- Tú pones la distancia y el grado máximo de ferrata.
-- Toca un sitio y verás toda la semana de un vistazo.
+Escuelas sin cobertura
+- 1.433 sectores de España y Andorra dentro de la app, con 4.192 vías. Salen en el mapa.
+- 738 vías llevan la línea dibujada sobre la foto de la pared. Al guardar el sector, el croquis se queda en el móvil.
+- Buscador de vías por grado, tipo, distancia, sol o sombra.
 
-Mis salidas
-- Apunta una salida desde una ruta, un sector o una ferrata: día, hora, punto de encuentro y quién viene.
-- Invita a tu gente por WhatsApp con el sitio, el mapa y el tiempo previsto.
-- La próxima sale en Guardado, y la app te la recuerda al entrar el día antes.
-- Cuando pase, apúntala como hecha con un toque.
+Condiciones de la roca
+- Una nota de 0 a 100, hora a hora: temperatura, humedad, viento, lluvia y sol en la pared.
+- Calcula cuánto puede tardar en secarse, y avisa con la arenisca.
 
-Mejoras
-- El tiempo de las ferratas cuenta solo las horas de luz y avisa si la roca puede seguir mojada.
-- Arreglado: Opiniones fallaba en las ferratas guardadas como ruta.
-- Las versiones nuevas se detectan antes.
+Tu escalada
+- Progreso: pirámide por estilo, días por mes y máximo de cada año.
+- Rocódromo aparte de la roca, con 246 salas y muros para buscar cerca.
+- Seis entrenamientos guiados y repaso de la cordada.
+- Estrellas y tu propio grado en cada vía.
+- Celebración al encadenar, y cartel para Instagram.
+- Tres medallas nuevas.
+
+Más bonito
+- Grados de colores y barras de grados en cada sector.

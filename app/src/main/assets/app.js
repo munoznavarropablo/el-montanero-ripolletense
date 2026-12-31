@@ -550,9 +550,10 @@ async function findCrags() {
   if (!zoomIn(10)) return;
   toast('Buscando sectores…'); const b = box();
   const r = await cragSources(b, 25000);
-  if (r.every(x => x && !x.ok)) return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
+  const dead = r.every(x => x && !x.ok), inBook = ESCUELAS.filter(e => e[4] >= b[0] && e[4] <= b[2] && e[5] >= b[1] && e[5] <= b[3]).map(e => bookCrag(e[0]));
+  if (dead && !inBook.length) return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
   if (!idleMap()) return;
-  const m = map.getCenter(), l = joinCrags(r);
+  const m = map.getCenter(), l = dead ? inBook : joinCrags(r);
   closeSheet(); foundCrags = l.sort((x, y) => Geo.dist([m.lat, m.lng], [x.lat, x.lon]) - Geo.dist([m.lat, m.lng], [y.lat, y.lon]));
   drawCrags(); go('map'); if (l.length) fitBox(b, 10);
   const bad = ['OpenStreetMap', 'OpenBeta', 'Camptocamp'].filter((_, i) => !r[i] || !r[i].ok); if (bad.length) toast(`${bad.join(' y ')} no ${bad.length === 1 ? 'responde' : 'responden'}: puede faltar información`);

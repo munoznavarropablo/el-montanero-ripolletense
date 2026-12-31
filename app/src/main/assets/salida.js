@@ -43,6 +43,7 @@ function candidates(o, rad, k, maxK) {
   const l = [], put = c => { c.dd = Geo.dist(o, c.a); if (c.dd <= rad) l.push(c); };
   if (!k || k === 'R') for (const r of index) { const a = startOf(r.id); if (a) put({ k: r.act === 'Vía ferrata' ? 'X' : 'R', id: r.id, src: 'r', n: r.name, a, done: isDone(r), todo: !isDone(r), sub: `${km(r.stats.dist)} km${r.stats.max != null ? `, +${num(r.stats.up)} m` : ''}`, need: Math.max(2, Math.ceil(Geo.estimate(r.stats) / 3600)) }); }
   if (!k || k === 'E') for (const c of crags) if (okPt(c)) put({ k: 'E', id: c.id, src: 'e', n: c.name, a: [c.lat, c.lon], shut: c.season, todo: c.climbs.some(v => v.state === 'proj'), sub: many(c), face: c.face, need: 3, crag: c });
+  if (!k || k === 'E') { const near = []; for (const r of ESCUELAS) if (r[13].length >= 4 && !mine(r[0])) { const d = Geo.dist(o, [r[4], r[5]]); if (d <= rad) near.push([d, r]); } near.sort((x, y) => x[0] - y[0]).slice(0, k ? 45 : 15).forEach(([, r]) => put({ k: 'E', id: r[0], src: 'e', n: r[1], a: [r[4], r[5]], sub: `${num(r[13].length)} ${r[6] ? 'bloques' : 'vías'}`, face: r[8], need: 3 })); }
   if (!k || k === 'X') for (const f of allF()) { const g = kOf(f); if (shutF(f) || Math.floor(g) > maxK) continue; const m = mineF(f.id) || {}; put({ k: 'X', id: f.id, src: 'x', n: nameF(f), a: f.a, done: doneF(f) > 0, todo: !!m.todo, sub: g ? kName(g) : 'Grado sin publicar', blind: !g, face: f.s, need: Math.max(2, Math.ceil(((m.app || 30) + (m.via || 90)) / 60)) }); }
   return l;
 }
@@ -75,7 +76,7 @@ const outOf = c => ({ n: c.n, a: [+c.a[0].toFixed(5), +c.a[1].toFixed(5)], k: c.
 function openOut(o) { // abre la ficha del sitio, si sigue existiendo
   const spotOnly = () => { D.close(); closeSheet(); setChase(false); go('map'); map.setView(o.a, 14, { animate: false }); shown.addLayer(L.marker(o.a, { interactive: false, icon: L.divIcon({ className: '', html: '<div class="pls"></div>', iconSize: [54, 54] }) })); toast(o.n); };
   if (follow || rec.state.meta) return toast('Termina antes la ruta que tienes en marcha');
-  leavePlan(() => { if (o.src === 'r' && index.some(r => r.id === o.ref)) { D.close(); closeSheet(); view(o.ref); } else if (o.src === 'e' && mine(o.ref)) { D.close(); closeSheet(); foundCrags = null; showCrag(mine(o.ref)); } else if (o.src === 'x' && baseF(o.ref)) openF(baseF(o.ref)); else if (o.src === 'n' && o.f) { D.close(); go('map'); map.setView(o.a, 13, { animate: false }); openLive(o.f); } else spotOnly(); });
+  leavePlan(() => { if (o.src === 'r' && index.some(r => r.id === o.ref)) { D.close(); closeSheet(); view(o.ref); } else if (o.src === 'e' && cragOf(o.ref)) openBook(o.ref); else if (o.src === 'x' && baseF(o.ref)) openF(baseF(o.ref)); else if (o.src === 'n' && o.f) { D.close(); go('map'); map.setView(o.a, 13, { animate: false }); openLive(o.f); } else spotOnly(); });
 }
 function oneDay(c, w, d) {
   const days = w.daily.time.filter(t => t >= addDays(0)).map(t => ({ t, o: outlook(w, t, c.k, c.need) })).filter(x => x.o), cur = days.find(x => x.t === d) || days[0]; if (!cur) return;

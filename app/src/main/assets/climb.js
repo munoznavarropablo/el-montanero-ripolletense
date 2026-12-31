@@ -10,12 +10,14 @@ const Climb = (() => {
     for (const k of ['french', 'font', 'uiaa', 'yds_class', 'yds', 'v']) if (t['climbing:grade:' + k]) return t['climbing:grade:' + k];
     const k = Object.keys(t).find(k => /^climbing:grade:[a-z_]+$/.test(k)); return k ? t[k] : '';
   }
+  // Linea sobre una foto de Wikimedia: «x,y|x,yB|x,yA», de 0 a 1; B es un seguro y A la reunion
+  const topoPath = p => { const l = String(p || '').split('|').map(x => /^(\d?\.?\d+),(\d?\.?\d+)([A-Z]?)$/.exec(x.trim())).filter(Boolean).map(m => [+m[1], +m[2], m[3]]).filter(q => q[0] <= 1 && q[1] <= 1); return l.length > 1 ? l : null; };
   const at = e => e.lat != null ? [e.lat, e.lon] : e.center ? [e.center.lat, e.center.lon] : null;
 
   function fromOsm(els) {
     const by = new Map(els.map(e => [e.type + e.id, e])), T = e => e.tags || {};
     const isRoute = e => ['route', 'route_bottom'].includes(T(e).climbing);
-    const skip = e => ['route_top', 'bolt', 'abseil_route', 'access'].includes(T(e).climbing) || T(e).indoor === 'yes' || T(e).leisure || T(e).building || T(e).shop || T(e).climbing === 'gym';
+    const skip = e => ['route_top', 'bolt', 'abseil_route', 'access'].includes(T(e).climbing) || T(e).indoor === 'yes' || T(e).leisure || T(e).building || T(e).shop || T(e).club || T(e).amenity === 'school' || T(e).climbing === 'gym';
     const inWay = new Set(); els.forEach(e => { if (e.type === 'way' && isRoute(e)) (e.nodes || []).forEach(i => inWay.add('node' + i)); });
     const sites = els.filter(e => !isRoute(e) && !skip(e) && at(e) && (T(e).climbing || T(e).sport === 'climbing')), key = e => e.type + e.id;
     const parent = new Map(), owner = new Map(), sk = new Set(sites.map(key));
@@ -33,7 +35,7 @@ const Climb = (() => {
       let c = crag.get(owner.get(key(e)));
       if (!c) { let d = 200; for (const x of list) { const k = Geo.dist(p, [x.lat, x.lon]); if (k < d) { d = k; c = x; } } }
       if (!c) { c = { id: 'osm-' + key(e), name: '', parent: '', lat: p[0], lon: p[1], boulder: t['climbing:boulder'] === 'yes', rock: '', face: '', rule: '', count: 0, note: '', src: 'osm', climbs: [] }; list.push(c); }
-      c.climbs.push({ name: t.name || 'Sin nombre', grade: gradeOf(t), len: n(t['climbing:length']), bolts: n(t['climbing:bolts']), pitches: n(t['climbing:pitches']), kind: t['climbing:boulder'] === 'yes' ? 'Bloque' : t['climbing:trad'] === 'yes' ? 'Clásica' : t['climbing:sport'] === 'yes' ? 'Deportiva' : '', note: t.description || '', state: '' });
+      c.climbs.push({ name: t.name || 'Sin nombre', grade: gradeOf(t), len: n(t['climbing:length']), bolts: n(t['climbing:bolts']), pitches: n(t['climbing:pitches']), kind: t['climbing:boulder'] === 'yes' ? 'Bloque' : t['climbing:trad'] === 'yes' ? 'Clásica' : t['climbing:sport'] === 'yes' ? 'Deportiva' : '', note: t.description || '', state: '', ...(topoPath(t['wikimedia_commons:path']) && /^File:/.test(t.wikimedia_commons || '') ? { foto: t.wikimedia_commons.slice(5), path: topoPath(t['wikimedia_commons:path']) } : {}) });
     }
     return list.filter(c => c.climbs.length || (!c.kids && (c.name || c.count))).map(({ kids, ...c }) => ({ ...c, name: c.name || (c.boulder ? 'Zona de bloque sin nombre' : 'Sector sin nombre') }));
   }

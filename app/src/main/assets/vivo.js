@@ -56,14 +56,15 @@ async function feed() {
 
 // ---- Dibujo ----
 const livePins = L.layerGroup().addTo(map), liveLines = L.layerGroup().addTo(map), liveMk = new Map(); let lineKey = '';
-const rankOf = p => ({ X: 9000, C: 5000 + (p.ele || 0), R: p.what === 'Cobijo' ? 3500 : 7400, E: 5600, L: 5300, O: 4300 + (p.ele || 0) / 3, M: 4200, V: 4000, F: 3600, H: 4600 })[p.k] + (p.name ? 600 : -1500) + (p.wiki ? 500 : 0) + (climbed(p) ? 900 : 0);
+const rankOf = p => ({ X: 9000, C: 5000 + (p.ele || 0), R: p.what === 'Cobijo' ? 3500 : 7400, E: 5600, L: 5300, O: 4300 + (p.ele || 0) / 3, M: 4200, V: 4000, F: 3600, H: 4600 })[p.k] + (p.name ? 600 : -1500) + (p.wiki ? 500 : 0) + (p.bk ? Math.min(900, p.n * 40) - (p.n ? 0 : 900) : 0) + (climbed(p) ? 900 : 0);
 const zoomLive = f => { const m = liveMk.get(placeF(f).id); if (m) { livePins.removeLayer(m); liveMk.delete(placeF(f).id); } paintLive(); }; // al cambiar algo suyo, se vuelve a pintar
 const lonely = () => !plan && !(found && !openRoute) && !vanOn && !foundCrags; // en una lista de busqueda sobran los demas
 function paintLive() {
   const z = map.getZoom(), B = map.getBounds(), b = box(), ks = z >= 11 ? cellKeys(b, 24) : [], cs = ks.map(readCell).filter(Boolean), want = new Map();
   const fs = z >= 9 && !poi && lonely() && liveOn('X') ? allF().filter(f => B.contains(f.a)).map(placeF) : [];
-  if ((cs.length || fs.length) && !poi && lonely()) {
-    const l = cs.flatMap(c => c.p || []).filter(p => !(p.k === 'E' && FerData.isName(p.name))).concat(fs).filter(p => liveOn(p.k) && (p.name || z >= 14) && (z >= 13 || 'XCREL'.includes(p.k)) && (z >= 14 || p.k !== 'F') && B.contains([p.lat, p.lon])).map(p => [rankOf(p), p]).sort((a, z) => z[0] - a[0]), used = [], near = z >= 13;
+  const es = z >= 9 && !poi && lonely() && liveOn('E') ? wallsIn(B) : [];
+  if ((cs.length || fs.length || es.length) && !poi && lonely()) {
+    const l = cs.flatMap(c => c.p || []).filter(p => !(p.k === 'E' && (FerData.isName(p.name) || es.some(x => Math.abs(x.lat - p.lat) < .001 && Math.abs(x.lon - p.lon) < .0014)))).concat(fs, es).filter(p => liveOn(p.k) && (p.name || z >= 14) && (z >= 13 || 'XCREL'.includes(p.k)) && (z >= 14 || p.k !== 'F') && B.contains([p.lat, p.lon])).map(p => [rankOf(p), p]).sort((a, z) => z[0] - a[0]), used = [], near = z >= 13;
     for (const [, p] of l) { // el mas importante se queda el sitio
       const q = map.latLngToContainerPoint([p.lat, p.lon]), w = near && p.name ? 46 : 18, h = near && p.name ? 25 : 18; if (used.some(u => Math.abs(u.x - q.x) < (u.w + w) * .8 && Math.abs(u.y - q.y) < u.h + h - 8)) continue;
       used.push({ x: q.x, y: q.y, w, h }); want.set(p.id, p); if (want.size >= 70) break;
@@ -132,6 +133,7 @@ async function wikiOf(p) {
 }
 function routeTo(q) { const from = pos && [pos.lat, pos.lon]; startPlan(); (async () => { if (from) await planTap({ latlng: { lat: from[0], lng: from[1] } }); await planTap({ latlng: { lat: q[0], lng: q[1] } }); if (plan && plan.pts.length) map.fitBounds(L.latLngBounds(plan.pts).pad(.3), { maxZoom: 15, animate: false }); })(); if (!from) toast('Toca el mapa para seguir la ruta desde aquí'); }
 async function openWall(p) { // la ficha completa de escalada, con sus vias
+  if (p.bk) return openBook(p.bk); { const r = nearBook(p); if (r && r[13].length) return openBook(r[0]); }
   toast('Cargando el sector…'); const d = .012, b = [p.lat - d, p.lon - d, p.lat + d, p.lon + d].map(v => +v.toFixed(5)), was = openPlace;
   const own = crags.find(c => Geo.dist([c.lat, c.lon], [p.lat, p.lon]) < 60); if (own) return showCrag(own);
   const l = await cragsIn(b, 12000).catch(() => null); if (!idleMap() || openRoute || openCrag || openPlace !== was || D.open) return;

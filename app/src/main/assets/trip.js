@@ -68,7 +68,7 @@ const condText = l => (l || []).map(c => `Estado (${c.d}): ${c.k}${c.t ? `. ${c.
 // ---- Proyectos ----
 function projects() {
   const l = crags.flatMap(c => c.climbs.map((v, i) => ({ c, v, i }))).filter(x => x.v.state === 'proj').map(x => { const g = x.v.log || []; return { ...x, n: g.reduce((a, e) => a + (e.n || 1), 0), last: g.map(e => e.d).sort().pop() || '' }; }).sort((a, b) => b.last.localeCompare(a.last));
-  dlg(`<div class="head"><div><h2>Proyectos</h2><span class="small mut">${l.length ? `${l.length} ${l.length === 1 ? 'abierto' : 'abiertos'}` : ''}</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div>${l.map((x, k) => `<button class="via" data-g="${k}"><b>${esc(x.v.grade || '–')}</b><div>${esc(x.v.name)}<span>${esc([x.c.name, x.n ? `${x.n} ${x.n === 1 ? 'intento' : 'intentos'}` : 'sin probar', x.last && ago(x.last)].filter(Boolean).join(', '))}</span></div></button>`).join('') || '<p>Abre una vía y pulsa «Es proyecto» para tenerla aquí.</p>'}`);
+  dlg(`<div class="head"><div><h2>Proyectos</h2><span class="small mut">${l.length ? `${l.length} ${l.length === 1 ? 'abierto' : 'abiertos'}` : ''}</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div>${l.map((x, k) => `<button class="via" data-g="${k}">${gBadge(x.v.grade)}<div>${esc(x.v.name)}<span>${esc([x.c.name, x.n ? `${x.n} ${x.n === 1 ? 'intento' : 'intentos'}` : 'sin probar', x.last && ago(x.last)].filter(Boolean).join(', '))}</span></div></button>`).join('') || '<p>Abre una vía y pulsa «Es proyecto» para tenerla aquí.</p>'}`);
   D.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { const x = l[b.dataset.g]; showVia(x.c, x.i); });
 }
 
