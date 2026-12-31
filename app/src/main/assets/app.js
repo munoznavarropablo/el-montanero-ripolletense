@@ -492,7 +492,7 @@ window.App = {
   },
   progress(n, t) { const p = $('#dp'); if (p) p.textContent = `${num(n)} de ${num(t)} imágenes`; },
   downloaded(ok, bad, cancel) { dl = false; if ($('#dp') && D.open) D.close(); toast(cancel ? 'Descarga cancelada' : bad ? `Mapa descargado, faltan ${num(bad)} imágenes. Repite la descarga para completarlo.` : 'Mapa listo para usar sin cobertura'); },
-  resume() { poll(); },
+  resume() { poll(); autoUpdate(); },
   http(id) { const w = waiting[id]; delete waiting[id]; const t = N.takeHttp(id); if (!w) return; try { w.ok(JSON.parse(t)); } catch (e) { w.no(e); } },
   back() { if (D.open) D.close(); else if (topoOpen) closeTopo(); else if (plan && tab === 'map') $('#close').click(); else if (vanOn && tab === 'map') closeSheet(); else if (tab === 'map' && openCrag && foundCrags) { openCrag = null; renderFoundCrags(); } else if (tab === 'map' && (openCrag || foundCrags)) closeSheet(); else if (tab === 'map' && (openRoute || found)) { const o = openRoute; if (o && o.temp && found) { openRoute = null; if (follow) drawRoute(follow.r, false); else shown.clearLayers(); cursor.remove(); renderFound(); } else closeSheet(); } else if (tab !== 'map') go('map'); else return false; return true; },
 };
@@ -505,4 +505,4 @@ if (kept && !rec.state.following) { ask('¿Sigues con la ruta?', `Estabas siguie
 if (N.crash() && !D.open) { ask('La app se cerró por un error', 'Si envías el informe se podrá corregir. No lleva tus rutas ni tu posición.', 'Enviar informe', () => { N.shareText(report()); N.clearCrash(); }); D.querySelector('[data-x]').onclick = () => { D.close(); N.clearCrash(); }; }
 N.ready();
 { const v = phone().version; if (v && settings.ver !== v) { if (settings.ver || settings.checked) setTimeout(() => toast(`Actualizada a la versión ${v}`), 900); settings.ver = v; keep(); } }
-if (!rec.state.meta && Date.now() - (settings.checked || 0) > 6 * 36e5) setTimeout(() => N.checkUpdate(false), 4000);
+autoUpdate();

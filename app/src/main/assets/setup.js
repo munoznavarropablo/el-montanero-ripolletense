@@ -68,14 +68,20 @@ function goBack() {
 }
 
 // ---- Versiones nuevas ----
-let updating = false;
+let updating = false, looked = 0;
+const busy = () => rec.state.meta || follow || plan || D.open; // en plena salida o con un cuadro abierto
+function autoUpdate() { // al entrar en la app y al volver a ella
+  if (Date.now() - looked < 6e5 || busy()) return;
+  looked = Date.now(); setTimeout(() => N.checkUpdate(false), 1500);
+}
 function update(u, manual) { // objeto: hay version; null: al dia; false: no se pudo mirar
-  if (u !== false) { settings.checked = Date.now(); keep(); }
+  if (u !== false) { settings.checked = Date.now(); keep(); } else looked = 0; // sin cobertura: se mira en la proxima entrada
   if (!u) { if (manual) toast(u === null ? 'Tienes la última versión' : 'No se ha podido comprobar. Mira la conexión.'); return; }
-  if (!manual && (rec.state.meta || follow || plan || D.open || settings.skip === u.code)) return; // no molestar en plena salida
+  if (!manual && settings.skip === u.code && Date.now() - (settings.skipAt || 0) < 864e5) return; // dijo «Ahora no» hoy
+  if (!manual && busy()) { looked = 0; return; }
   dlg(`<h2>Hay una versión nueva</h2><p><b>${esc(u.name)}</b>${u.size ? `, ${num(u.size / 1048576, 1)} MB` : ''}</p><p style="white-space:pre-line;overflow-wrap:anywhere">${esc(u.notes || '')}</p><p class="small mut">Tus rutas, sectores y sitios se conservan.</p>
     <div class="row"><button class="b" id="uNo">Ahora no</button><button class="b go" id="uYes">Actualizar</button></div>`);
-  $('#uNo').onclick = () => { settings.skip = u.code; keep(); D.close(); };
+  $('#uNo').onclick = () => { settings.skip = u.code; settings.skipAt = Date.now(); keep(); D.close(); };
   $('#uYes').onclick = () => {
     if (rec.state.meta) return toast('Termina antes la grabación');
     if (updating) return; updating = true; $('#uYes').disabled = true; $('#uYes').textContent = 'Descargando…'; N.installUpdate(String(u.sha256 || ''));
