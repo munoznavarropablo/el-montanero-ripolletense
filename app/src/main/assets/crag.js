@@ -56,9 +56,9 @@ function access(c) {
   const near = index.map(i => ({ i, d: i.stats.dist })).filter(x => x.d < 15000).slice(-40).reverse();
   dlg(`<h2>Acceso</h2>${c.park ? `<p>Aparcamiento guardado.${w ? ` Aproximación de <b>${km(w.dist)} km</b>${w.max != null ? ` y <b>+${num(w.up)} m</b>` : ''}, unos ${hm(Geo.estimate(w))}.` : ''}</p>` : '<p>Guarda dónde se aparca y la app te llevará hasta allí, no hasta la pared.</p>'}
     ${c.park ? `<div class="row"><button class="b go" id="aGo">Ir al aparcamiento</button>${w ? '<button class="b go" id="aFol">Seguir aproximación</button>' : ''}</div><div class="row"><button class="b" id="aWalk">${w ? 'Volver a trazar' : 'Trazar a pie de vía'}</button></div>` : ''}
-    <label for="ap">${c.park ? 'Cambiar el aparcamiento' : 'Dónde se aparca'}</label><select id="ap"><option value="map">En el centro del mapa</option>${live ? '<option value="me">Donde estoy ahora</option>' : ''}</select><div class="row"><button class="b" id="aPark">Guardar aparcamiento</button></div>
+    ${c.park ? '<details><summary>Cambiar o quitar el acceso</summary>' : ''}<label for="ap">${c.park ? 'Cambiar el aparcamiento' : 'Dónde se aparca'}</label><select id="ap"><option value="map">En el centro del mapa</option>${live ? '<option value="me">Donde estoy ahora</option>' : ''}</select><div class="row"><button class="b" id="aPark">Guardar aparcamiento</button></div>
     ${near.length ? `<label for="ar">Usar una ruta mía como aproximación</label><select id="ar">${near.map(x => `<option value="${esc(x.i.id)}">${esc(x.i.name)} (${km(x.d)} km)</option>`).join('')}</select><div class="row"><button class="b" id="aUse">Usar esta ruta</button></div>` : ''}
-    ${c.park ? '<div class="row"><button class="b warn" id="aDel">Quitar acceso</button></div>' : ''}<div class="row"><button class="b" id="aVan">Dormir cerca con la furgo</button></div><div class="row"><button class="b" data-x>Cerrar</button></div>`);
+    ${c.park ? '<div class="row"><button class="b warn" id="aDel">Quitar acceso</button></div></details>' : ''}<div class="row"><button class="b" id="aVan">Dormir cerca con la furgo</button></div><div class="row"><button class="b" data-x>Cerrar</button></div>`);
   const on = bindIn(D), done = t => { if (saveCrag(c)) { if (openCrag === c && tab === 'map') { drawAccess(c); renderCrag(); } D.close(); toast(t); } };
   on('aGo', () => { D.close(); N.openUri(`geo:${c.park.lat},${c.park.lon}?q=${c.park.lat},${c.park.lon}`); });
   on('aFol', () => needGps(() => { if (!c.walk) return; D.close(); startFollow({ id: 'ap-' + c.id, name: `Aproximación a ${c.name}`, act: 'Senderismo', diff: '', desc: '', date: Date.now(), pts: c.walk, wps: [], stats: w }); }));
@@ -149,7 +149,7 @@ function renderCrag() {
   let l = c.climbs.map((v, i) => ({ v, i })).filter(x => !cragBand || Climb.band(x.v.grade) === cragBand);
   if (cragSort === 'grade') l.sort((a, b) => (Climb.rank(a.v.grade) ?? 999) - (Climb.rank(b.v.grade) ?? 999));
   const done = c.climbs.filter(v => v.state === 'done').length, facts = [many(c), c.rock && (ROCK[c.rock] || c.rock), c.face && 'Orientación ' + c.face.split(/[;,]\s*/).map(f => FACE[f] || f).join(', ').toLowerCase(), done && `Hechas: ${done}`].filter(Boolean);
-  const tile = (id, t, s) => `<button class="tile" id="${id}"><b>${t}</b><span>${s}</span></button>`, sun = c.face ? sunOnWall(Date.now(), c.lat, c.lon, c.face) : null;
+  const sun = c.face ? sunOnWall(Date.now(), c.lat, c.lon, c.face) : null;
   sheet.hidden = false;
   sheet.innerHTML = `<div class="head"><div>${c.parent ? `<span class="small mut">${esc(c.parent)}</span>` : ''}<h2>${esc(c.name)}</h2><span class="small mut">${esc(facts.join('. '))}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
     ${c.season ? `<p class="rule${shut ? ' bad' : ''}">${shut ? `<b>Cerrado ahora</b>, hasta el ${dayMonth(c.season.to)}` : `Cierra del ${dayMonth(c.season.from)} al ${dayMonth(c.season.to)}`}${c.season.why ? `. ${esc(c.season.why)}` : ''}</p>` : ''}${c.rule ? `<p class="rule">${esc(c.rule)}</p>` : ''}
@@ -173,6 +173,7 @@ function renderCrag() {
   on('acc', () => access(c)); on('cwea', () => cragWeather(c)); on('newt', () => newTopo(c)); on('addv', () => addVias(c)); on('edc', () => editCrag(c)); on('shc', () => shareCrags(c.name, [c], false));
   on('cmap', () => { const p = [], k = Math.cos(c.lat * Math.PI / 180); for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) p.push([c.lat + y * .0025, c.lon + x * .0025 / k, null, null, p.length]); offline({ pts: p.concat((c.walk || []).map(q => [q[0], q[1], null, null, -1])) }); });
   on('dlc', () => ask('¿Eliminar este sector?', `Se borrarán «${c.name}», sus croquis, tus notas y su diario. No se puede deshacer.`, 'Eliminar', () => { (c.topos || []).forEach(t => N.delete(t.photo)); crags = crags.filter(x => x.id !== c.id); save('crags.json', crags); closeSheet(); libMode = 'climb'; go('lib'); toast('Sector eliminado'); }));
+  const chip = sheet.querySelector('.chips .on'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - 60;
   sheet.querySelectorAll('[data-t]').forEach(b => b.onclick = () => showTopo(c, c.topos[b.dataset.t]));
   sheet.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { cragBand = b.dataset.b; renderCrag(); });
   if ($('#cs')) $('#cs').onchange = e => { cragSort = e.target.value; renderCrag(); };
@@ -286,12 +287,12 @@ function kit(k = settings.kit || 'sport') {
 
 // ---- Mis sectores ----
 function renderCrags() {
-  $('#library').innerHTML = `<div class="brand"><img src="logo.webp" alt="El Montañero Ripolletense"></div>${libTabs()}<div class="bar"><h1>Mis sectores</h1></div><div class="tiles" style="margin-top:0"><button class="tile" id="dia"><b>Diario</b><span>Tus pegues y tu progreso</span></button><button class="tile" id="kit"><b>Material</b><span>Lista para no olvidar nada</span></button><button class="tile" id="prj"><b>Proyectos</b><span>Tus vías pendientes</span></button><button class="tile" id="tmr"><b>Temporizador</b><span>Descansos y series</span></button></div>
+  $('#library').innerHTML = `${brand(crags.length)}${libTabs()}<div class="bar"><h1>Mis sectores</h1></div><div class="tiles" style="margin-top:0"><button class="tile" id="dia"><b>Diario</b><span>Tus pegues y tu progreso</span></button><button class="tile" id="kit"><b>Material</b><span>Lista para no olvidar nada</span></button><button class="tile" id="prj"><b>Proyectos</b><span>Tus vías pendientes</span></button><button class="tile" id="tmr"><b>Temporizador</b><span>Descansos y series</span></button></div>
     <div class="row" style="margin-bottom:14px"><button class="b go" id="newc">Nuevo sector</button><button class="b" id="cimp">Importar</button></div>
     ${crags.length ? '<input type="search" id="cq" placeholder="Buscar sector o vía" aria-label="Buscar sector o vía">' : ''}<div id="citems"></div>${crags.length ? '<div class="row"><button class="b" id="cexp">Copia de seguridad</button></div>' : ''}`;
   const draw = () => {
     const q = plain(cragQ), l = crags.filter(c => plain([c.name, c.parent, ...c.climbs.map(v => v.name)].join('\n')).includes(q)).sort((a, b) => (a.parent + a.name).localeCompare(b.parent + b.name, 'es', { numeric: true }));
-    $('#citems').innerHTML = l.map(c => cragRow(c, `data-c="${esc(c.id)}"`)).join('') || `<div class="empty">${crags.length ? 'Ningún sector ni vía coincide.' : '<img src="mascota.webp" alt=""><div><h2>Todavía no hay sectores</h2><p>Búscalos desde la lupa del mapa o crea el tuyo y anota sus vías.</p></div>'}</div>`;
+    $('#citems').innerHTML = l.map(c => cragRow(c, `data-c="${esc(c.id)}"`)).join('') || `<div class="empty">${crags.length ? 'Ningún sector ni vía coincide.' : '<img src="mascota.webp" alt=""><div><h2>Todavía no hay sectores</h2><p>Búscalos desde el buscador del mapa o crea el tuyo y anota sus vías.</p></div>'}</div>`;
     document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { foundCrags = null; showCrag(mine(b.dataset.c)); });
   };
   wireTabs(); $('#newc').onclick = () => editCrag(); $('#cimp').onclick = () => N.pickGpx(); $('#dia').onclick = diary; $('#kit').onclick = () => kit(); $('#prj').onclick = projects; $('#tmr').onclick = timer;

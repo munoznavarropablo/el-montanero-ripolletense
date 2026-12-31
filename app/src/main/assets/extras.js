@@ -123,6 +123,14 @@ async function findPlace(q) {
 
 // ---- Fuentes, refugios, miradores y cimas ----
 const POI = [['amenity', 'drinking_water', 'Fuente', 'F'], ['natural', 'spring', 'Manantial', 'F'], ['tourism', 'alpine_hut', 'Refugio guardado', 'R'], ['tourism', 'wilderness_hut', 'Refugio libre', 'R'], ['amenity', 'shelter', 'Cobijo', 'R'], ['tourism', 'viewpoint', 'Mirador', 'M'], ['natural', 'peak', 'Cima', 'C'], ['amenity', 'parking', 'Aparcamiento', 'P']];
+const ico = d => `<svg viewBox="0 0 24 24">${d}</svg>`;
+const PIC = { F: ['Agua', ico('<path d="M12 4q6 7 6 10.5a6 6 0 0 1-12 0Q6 11 12 4z"/>')], R: ['Refugios', ico('<path d="M4 12.5 12 5l8 7.5M6.5 11v8h11v-8M10.5 19v-5h3v5"/>')], M: ['Miradores', ico('<path d="M3 12q9-11 18 0-9 11-18 0z"/><circle cx="12" cy="12" r="2.5"/>')], C: ['Cimas', ico('<path d="m3 19 7-12 4 6 2-3 5 9z"/>')], P: ['Aparcar', ico('<path d="M9 20V5h4.5a4.5 4.5 0 0 1 0 9H9"/>')], '!': ['Paso delicado', ico('<path d="M12 5v9M12 18.5v.1"/>')] };
+function poiBar() { // que es cada icono, y para quitar los que no interesan
+  const b = $('#poiBar'); if (!poi || !Object.keys(poi.kinds).length) { b.hidden = true; b.innerHTML = ''; return; }
+  b.innerHTML = `<div>${Object.keys(PIC).filter(k => poi.kinds[k]).map(k => `<button data-p="${k}" class="${poi.hasLayer(poi.kinds[k]) ? '' : 'off'}" aria-pressed="${poi.hasLayer(poi.kinds[k])}"><span class="poi p${k === '!' ? 'X' : k}">${PIC[k][1]}</span>${PIC[k][0]}</button>`).join('')}</div><button class="x" aria-label="Quitar los puntos">${X}</button>`; b.hidden = false;
+  b.querySelectorAll('[data-p]').forEach(x => x.onclick = () => { const g = poi.kinds[x.dataset.p], on = poi.hasLayer(g); on ? poi.removeLayer(g) : poi.addLayer(g); x.classList.toggle('off', on); x.setAttribute('aria-pressed', !on); });
+  b.querySelector('.x').onclick = () => { poi.remove(); poi = null; poiBar(); };
+}
 const HUTSTATE = { 'Fermé': 'Cerrado', 'Fermée': 'Cerrada', 'Détruit': 'Destruido', 'Détruite': 'Destruida', 'Clé à récupérer': 'Hay que recoger la llave', 'Clef à récupérer': 'Hay que recoger la llave' };
 async function findPoi() {
   if (map.getZoom() < 12) return toast('Acerca más el mapa a la zona que te interesa');
@@ -135,10 +143,14 @@ async function findPoi() {
     const same = l.find(p => !p.h && p.k === x.k[1] && Geo.dist([p.lat, p.lon], [x.lat, x.lon]) < (p.k === 'F' ? 30 : 100));
     if (same) { same.h = x; same.name = same.name || x.name; } else l.push({ lat: x.lat, lon: x.lon, t: {}, h: x, what: x.k[0], k: x.k[1], name: x.name });
   }
-  if (poi) poi.remove(); poi = L.layerGroup().addTo(map);
-  for (const p of l) poi.addLayer(L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="poi p${p.k === '!' ? 'X' : p.k}">${p.k}</div>`, iconSize: [26, 26] }) }).on('click', () => plan ? planTap({ latlng: { lat: p.lat, lng: p.lon } }) : showPoi(p)));
+  if (poi) poi.remove(); poi = L.layerGroup().addTo(map); poi.kinds = {};
+  for (const p of l) {
+    const g = poi.kinds[p.k] || (poi.kinds[p.k] = L.layerGroup().addTo(poi)), pic = PIC[p.k];
+    g.addLayer(L.marker([p.lat, p.lon], { title: p.name || p.what, icon: L.divIcon({ className: '', html: `<div class="poi p${p.k === '!' ? 'X' : p.k}">${pic[1]}</div>`, iconSize: [30, 30] }) }).on('click', () => plan ? planTap({ latlng: { lat: p.lat, lng: p.lon } }) : showPoi(p)));
+  }
+  poiBar();
   const n = l.length, bad = ['OpenStreetMap', 'Refuges.info'].filter((_, i) => !r[i] || !r[i].ok);
-  toast((n ? `${num(n)} puntos en el mapa. Toca uno para ver el detalle.` : 'No hay puntos registrados en esta zona') + (bad.length ? ` ${bad[0]} no responde: puede faltar información.` : ''));
+  toast((n ? `${num(n)} puntos en el mapa. Toca uno para ver qué es.` : 'No hay puntos registrados en esta zona') + (bad.length ? ` ${bad[0]} no responde: puede faltar información.` : ''));
 }
 function showPoi(p) {
   const { t, h } = p, ele = parseFloat(t.ele) || h && h.ele, tel = t.phone || t['contact:phone'], cap = s => s[0].toUpperCase() + s.slice(1);
@@ -169,15 +181,14 @@ function sosBox() { if (!$("#sosbox")) return; // se pone al dia sola mientras e
   if (!on) $('#sgps').onclick = () => { if (perm) return N.openSettings('gps'); afterPerm = sos; N.askLocation(); };
 }
 function explore() {
-  dlg(`<h2>Buscar</h2><form id="fp" class="row"><input type="search" id="pq" placeholder="Pueblo, cima, refugio…" aria-label="Lugar"><button class="b go" style="flex:0 0 76px">Ir</button></form>
+  dlg(`<div class="head"><h2 style="flex:1">Buscar</h2><button class="x" data-x aria-label="Cerrar">${X}</button></div><form id="fp" class="row"><input type="search" id="pq" placeholder="Pueblo, cima, refugio…" aria-label="Lugar"><button class="b go" style="flex:0 0 76px">Ir</button></form>
     <h2 style="font-size:21px;margin-top:20px">En la zona del mapa</h2><button class="pick" id="fTrail"><b>Senderos y rutas</b><span>Senderos oficiales, montaña, BTT, ferratas y nieve</span></button>
     <button class="pick" id="fClimb"><b>Escalada y boulder</b><span>Sectores con sus vías y bloques</span></button>
     <button class="pick" id="fVan"><b>Furgo y camper</b><span>Áreas, campings, parkings, agua y vaciado</span></button>
     <button class="pick" id="fPoi"><b>Fuentes, refugios y miradores</b><span>También cimas y aparcamientos</span></button>
     <button class="pick" id="fPlan"><b>Crear una ruta</b><span>Toca el mapa y se traza por los caminos</span></button>
-    <div class="row">${poi ? '<button class="b" id="noPoi">Quitar puntos</button>' : ''}<button class="b" data-x>Cerrar</button></div>`);
+`);
   $('#fp').onsubmit = e => { e.preventDefault(); findPlace($('#pq').value.trim()); };
   for (const [i, f] of [['fTrail', findTrails], ['fClimb', findCrags], ['fVan', findVans], ['fPoi', findPoi], ['fPlan', startPlan]]) $('#' + i).onclick = () => { D.close(); if (i === 'fPoi') f(); else leavePlan(f); };
-  if (poi) $('#noPoi').onclick = () => { poi.remove(); poi = null; D.close(); };
 }
-function initExtras() { map.on('click', planTap); $('#bExplore').onclick = explore; $('#bSos').onclick = sos; }
+function initExtras() { map.on('click', planTap); $('#bExplore').onclick = $('#bSearch').onclick = explore; $('#bSos').onclick = sos; }

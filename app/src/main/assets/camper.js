@@ -42,6 +42,7 @@ function renderVanSheet() {
   sheet.innerHTML = `<div class="head"><div><h2>${foundVans.length ? `${num(foundVans.length)} ${foundVans.length === 1 ? 'sitio' : 'sitios'} para la furgo` : 'No hay sitios registrados aquí'}</h2><span class="small mut">${foundVans.length ? 'Del más cercano al más lejano. © colaboradores de OpenStreetMap' : 'Aleja el mapa y busca otra vez, o añade el tuyo.'}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
     ${Object.keys(cnt).length > 1 ? `<div class="chips"><button data-k=""${vanKind ? '' : ' class="on"'}>Todos</button>${Object.keys(VAN).filter(k => cnt[k]).map(k => `<button data-k="${k}"${vanKind === k ? ' class="on"' : ''}>${VAN[k][0]} <span>(${cnt[k]})</span></button>`).join('')}</div>` : ''}
     ${l.slice(0, 150).map((v, i) => vanRow(v, `data-i="${i}"`)).join('')}<div class="row"><button class="b" id="vadd">Añadir un sitio mío</button></div>`;
+  const chip = sheet.querySelector('.chips .on'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - 60;
   $('#close').onclick = closeSheet; $('#vadd').onclick = () => editVan();
   sheet.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { vanKind = b.dataset.k; renderVanSheet(); drawVans(); });
   sheet.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const v = l[b.dataset.i]; setChase(false); map.setView([v.lat, v.lon], Math.max(14, map.getZoom())); showVan(mineVan(v.id) || v); });
@@ -76,10 +77,10 @@ function editVan(v) {
   };
 }
 function renderVanLib() {
-  $('#library').innerHTML = `<div class="brand"><img src="logo.webp" alt="El Montañero Ripolletense"></div>${libTabs()}<div class="bar"><h1>Mis sitios</h1></div><div class="row" style="margin:0 0 12px"><button class="b go" id="vfind">Buscar en el mapa</button><button class="b" id="vnew">Nuevo sitio</button></div>
-    <label for="vh" class="small">Altura de mi furgo, en metros</label><input type="text" id="vh" inputmode="decimal" maxlength="5" placeholder="Por ejemplo, 2,60" value="${settings.vanH ? num(settings.vanH, 2) : ''}"><p class="small mut" style="margin:6px 0 12px">Te aviso si un sitio tiene un gálibo más bajo.</p>
+  $('#library').innerHTML = `${brand(vans.length)}${libTabs()}<div class="bar"><h1>Mis sitios</h1></div><div class="row" style="margin:0 0 12px"><button class="b go" id="vfind">Buscar sitios</button><button class="b" id="vnew">Nuevo sitio</button></div>
     ${vans.slice().sort((a, b) => (b.rate || 0) - (a.rate || 0) || a.name.localeCompare(b.name, 'es')).map(({ d, ...v }) => vanRow(v, `data-w="${esc(v.id)}"`)).join('') || '<div class="empty"><img src="mascota.webp" alt=""><div><h2>Todavía no hay sitios</h2><p>Búscalos en el mapa o guarda ese rincón que ya conoces.</p></div></div>'}
-    <div class="row"><button class="b" id="vimp">Importar</button>${vans.length ? '<button class="b" id="vexp">Compartir mis sitios</button>' : ''}</div>`;
+    <div class="row"><button class="b" id="vimp">Importar</button>${vans.length ? '<button class="b" id="vexp">Compartir mis sitios</button>' : ''}</div>
+    <details${settings.vanH ? '' : ' open'}><summary>Altura de mi furgo${settings.vanH ? `: ${num(settings.vanH, 2)} m` : ''}</summary><label for="vh" class="small">En metros</label><input type="text" id="vh" inputmode="decimal" maxlength="5" placeholder="Por ejemplo, 2,60" value="${settings.vanH ? num(settings.vanH, 2) : ''}"><p class="small mut" style="margin:6px 0 12px">Te aviso si un sitio tiene un gálibo más bajo.</p></details>`;
   wireTabs(); $('#vnew').onclick = () => editVan(); $('#vfind').onclick = () => { go('map'); findVans(); }; $('#vimp').onclick = () => N.pickGpx();
   $('#vh').onchange = e => { const m = metres(e.target.value); if (e.target.value.trim() && (!m || m < 1 || m > 5)) return toast('Escribe la altura en metros, por ejemplo 2,60'); settings.vanH = m; keep(); renderVanLib(); };
   if (vans.length) $('#vexp').onclick = () => { if (!N.shareClimbs('El Montañero Ripolletense - sitios de furgo', JSON.stringify({ montanero: 1, sitios: vans }))) toast('No se ha podido crear el archivo'); };

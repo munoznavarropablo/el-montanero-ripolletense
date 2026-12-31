@@ -73,6 +73,7 @@ const icon = (c, s) => L.divIcon({ className: c, iconSize: [s, s] });
 const lines = p => { const o = []; p.forEach((q, i) => { if (!i || q[4] !== p[i - 1][4]) o.push([]); o[o.length - 1].push([q[0], q[1]]); }); return o; };
 const track = (color = '#e0301f') => L.layerGroup([L.polyline([], { color: '#f4e4c1', weight: 12, opacity: .9 }), L.polyline([], { color: '#211d1a', weight: 8.5 }), L.polyline([], { color, weight: 4.5 })]);
 const setTrack = (g, p) => { const l = lines(p); g.eachLayer(x => x.setLatLngs(l)); };
+const foundPins = L.layerGroup().addTo(map); // rutas encontradas, dibujadas para elegir tocando
 const recTrack = track().addTo(map), shown = L.layerGroup().addTo(map), recPins = L.layerGroup().addTo(map);
 const cursor = L.marker([0, 0], { icon: icon('pin', 18), interactive: false, zIndexOffset: 900 });
 function drawRoute(r, fit = true) {
@@ -81,7 +82,7 @@ function drawRoute(r, fit = true) {
   const a = r.pts[0], z = r.pts[r.pts.length - 1];
   shown.addLayer(L.marker([z[0], z[1]], { icon: icon('pin z', 18), interactive: false })).addLayer(L.marker([a[0], a[1]], { icon: icon('pin a', 18), interactive: false }));
   pins(shown, r.wps);
-  if (fit) { map.invalidateSize({ animate: false }); map.fitBounds(L.latLngBounds(r.pts.map(p => [p[0], p[1]])), { padding: [34, 34], maxZoom: 16, animate: false }); }
+  if (fit) { size(''); map.invalidateSize({ animate: false }); map.fitBounds(L.latLngBounds(r.pts.map(p => [p[0], p[1]])), { padding: [34, 34], maxZoom: 16, animate: false }); }
 }
 const pins = (g, wps) => (wps || []).forEach(w => g.addLayer(L.marker([w.lat, w.lon], { icon: icon('pin', 20) }).on('click', () => showWp(w))));
 
@@ -104,7 +105,10 @@ $('#bLayers').onclick = () => {
 
 // ---------- Dialogos ----------
 const D = $('#dlg'); let dseq = 0;
-function dlg(h) { dseq++; D.innerHTML = h; D.querySelectorAll('[data-x]').forEach(b => b.onclick = () => D.close()); if (!D.open) D.showModal(); D.scrollTop = 0; }
+function dlg(h) { dseq++; D.innerHTML = h; const t = D.querySelector('h2'); if (t) { t.tabIndex = -1; t.autofocus = true; } // el foco va al titulo: ni teclado de golpe ni recuadros
+  D.querySelectorAll('[data-x]').forEach(b => b.onclick = () => D.close()); if (!D.open) D.showModal(); D.scrollTop = 0; }
+const tile = (id, t, s) => `<button class="tile" id="${id}"><b>${t}</b><span>${s}</span></button>`;
+const brand = small => `<div class="brand${small ? ' sm' : ''}"><img src="logo.webp" alt="El Montañero Ripolletense"></div>`; // grande solo cuando la lista esta vacia
 function ask(t, m, yes, fn) {
   dlg(`<h2>${esc(t)}</h2><p>${esc(m)}</p><div class="row"><button class="b" data-x>Cancelar</button><button class="b go" id="yes">${esc(yes)}</button></div>`);
   $('#yes').onclick = () => { D.close(); fn(); };
@@ -121,9 +125,21 @@ function needGps(fn) {
 // ---------- Pestanas ----------
 let tab = 'map', openRoute = null, follow = null, found = null;
 const sheet = $('#sheet');
+// Panel: se arrastra o se toca el tirador para verlo pequeno, normal o grande
+let panel = '';
+function size(v) { panel = v; sheet.classList.toggle('mini', v === 'mini'); sheet.classList.toggle('tall', v === 'tall'); sheet.style.height = sheet.style.maxHeight = ''; if (v === 'mini') sheet.scrollTop = 0; }
+new MutationObserver(() => document.body.classList.toggle('sh', !sheet.hidden)).observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
+{
+  const g = $('#grip'); let y0 = null, h0 = 0, moved = false;
+  g.onpointerdown = e => { if (y0 != null) return; g.setPointerCapture(e.pointerId); y0 = e.clientY; h0 = sheet.offsetHeight; moved = false; };
+  g.onpointermove = e => { if (y0 == null) return; const d = y0 - e.clientY; if (!moved && Math.abs(d) < 8) return; moved = true; const H = $('#stage').clientHeight; sheet.style.maxHeight = 'none'; sheet.style.height = Math.max(76, Math.min(H * .9, h0 + d)) + 'px'; };
+  g.onpointerup = g.onpointercancel = e => { if (y0 == null) return; const d = y0 - e.clientY, up = d > 0; y0 = null; if (!moved) return; // un gesto corto basta: sube o baja un paso
+    const h = sheet.offsetHeight / $('#stage').clientHeight; size(Math.abs(d) < 30 ? panel : up ? (panel === 'mini' && h < .55 ? '' : 'tall') : panel === 'tall' && h > .4 ? '' : 'mini'); };
+  g.onclick = () => { if (moved) { moved = false; return; } size(panel ? '' : 'tall'); };
+}
 function go(t) { showTab(t); if (t !== 'lib') map.invalidateSize({ animate: false }); } // medir ya, antes de que nadie centre el mapa
 function showTab(t) {
-  tab = t;
+  if (t !== tab) size(''); tab = t; foundPins.clearLayers();
   $('#library').hidden = t !== 'lib'; $('#stage').hidden = t === 'lib';
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   if (t === 'lib') return renderLib();
@@ -136,7 +152,7 @@ const idleMap = () => tab === 'map' && !plan; // una busqueda lenta no debe pisa
 function closeSheet() {
   if (vanOn) { vanOn = false; foundVans = null; drawVans(); }
   accessLayer.clearLayers();
-  plan = null;
+  plan = null; size('');
   openRoute = null; found = null; openCrag = null; foundCrags = null; drawCrags(); cursor.remove(); shown.clearLayers();
   if (follow) drawRoute(follow.r, false);
   go('map');
@@ -258,6 +274,7 @@ function showWp(w) {
 
 // ---------- Mis rutas ----------
 const filt = { q: '', act: '', sort: 'date' };
+let MANY = 4; // con pocas rutas el buscador y los filtros solo estorban
 function year() { // resumen del ano en curso, solo con lo grabado aqui (un GPX importado puede ser de otra persona)
   const y = new Date().getFullYear(), l = index.filter(r => r.own && new Date(r.date).getFullYear() === y); if (!l.length) return '';
   const t = k => l.reduce((a, r) => a + r.stats[k], 0);
@@ -267,15 +284,18 @@ function renderLib() {
   if (libMode === 'climb') return renderCrags();
   if (libMode === 'van') return renderVanLib();
   const acts = [...new Set(index.map(r => r.act))].sort(), tot = index.reduce((a, r) => a + r.stats.dist, 0);
-  $('#library').innerHTML = `<div class="brand"><img src="logo.webp" alt="El Montañero Ripolletense"></div>${libTabs()}<div class="bar"><div><h1>Mis rutas</h1>${index.length ? `<span class="mut">${index.length} ${index.length === 1 ? 'ruta' : 'rutas'}, ${num(tot / 1000)} km</span>` : ''}</div></div><div class="row" style="margin:0 0 16px"><button class="b go" id="mk">Crear ruta</button><button class="b" id="imp">Importar GPX</button></div>${year()}
-    ${index.length ? `<input type="search" id="q" placeholder="Buscar por nombre" aria-label="Buscar por nombre" value="${esc(filt.q)}"><div class="filters"><select id="fa" aria-label="Actividad"><option value="">Todas</option>${opts(acts, filt.act)}</select>
+  $('#library').innerHTML = `${brand(index.length)}${libTabs()}<div class="bar"><div><h1>Mis rutas</h1>${index.length ? `<span class="mut">${index.length} ${index.length === 1 ? 'ruta' : 'rutas'}, ${num(tot / 1000)} km</span>` : ''}</div></div><div class="row" style="margin:0 0 16px"><button class="b go" id="mk">Crear ruta</button><button class="b" id="imp">Importar GPX</button></div>${year()}
+    ${index.length > MANY ? `<input type="search" id="q" placeholder="Buscar por nombre" aria-label="Buscar por nombre" value="${esc(filt.q)}"><div class="filters"><select id="fa" aria-label="Actividad"><option value="">Todas</option>${opts(acts, filt.act)}</select>
     <select id="fs" aria-label="Orden">${[['date', 'Más recientes'], ['dist', 'Más largas'], ['up', 'Más desnivel'], ['name', 'Por nombre']].map(([k, n]) => `<option value="${k}"${filt.sort === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : ''}<div id="items"></div>
     ${index.length ? '<div class="row"><button class="b" id="all">Copia de seguridad (GPX)</button></div>' : ''}`;
   wireTabs(); $('#mk').onclick = startPlan; $('#imp').onclick = () => N.pickGpx();
-  if (index.length) {
+  if (index.length <= MANY) { filt.q = filt.act = ''; filt.sort = 'date'; }
+  else {
     $('#q').oninput = e => { filt.q = e.target.value; items(); };
     $('#fa').onchange = e => { filt.act = e.target.value; items(); };
     $('#fs').onchange = e => { filt.sort = e.target.value; items(); };
+  }
+  if (index.length) {
     $('#all').onclick = () => { if (!N.shareGpx('El Montañero Ripolletense - todas mis rutas', Geo.toGpx(index.map(i => load(`r_${i.id}.json`, null)).filter(Boolean)))) toast('No se ha podido crear la copia'); };
   }
   items();
@@ -286,28 +306,30 @@ function items() {
   const l = index.filter(r => (!filt.act || r.act === filt.act) && plain(r.name).includes(plain(filt.q)))
     .sort({ date: (a, b) => b.date - a.date, dist: (a, b) => b.stats.dist - a.stats.dist, up: (a, b) => b.stats.up - a.stats.up, name: (a, b) => a.name.localeCompare(b.name, 'es') }[filt.sort]);
   $('#items').innerHTML = l.map(r => `<button class="item" data-id="${r.id}"><svg class="thumb" viewBox="0 0 64 64"><path d="${esc(r.shape)}"/></svg><div><strong>${esc(r.name)}</strong><span class="small mut">${esc(r.act)}, ${day(r.date)}</span><br><em>${km(r.stats.dist)} km</em>${r.stats.max != null ? `<em>+${num(r.stats.up)} m</em>` : ''}</div></button>`).join('')
-    || `<div class="empty">${index.length ? 'Ninguna ruta coincide con la búsqueda.' : '<img src="mascota.webp" alt=""><div><h2>Todavía no hay rutas</h2><p>Graba la primera, importa un GPX que tengas o busca senderos señalizados desde la lupa del mapa.</p></div>'}</div>`;
+    || `<div class="empty">${index.length ? 'Ninguna ruta coincide con la búsqueda.' : '<img src="mascota.webp" alt=""><div><h2>Todavía no hay rutas</h2><p>Graba la primera, importa un GPX que tengas o busca senderos desde el buscador del mapa.</p></div>'}</div>`;
   document.querySelectorAll('.item[data-id]').forEach(b => b.onclick = () => view(b.dataset.id));
 }
 function view(id) { const r = load(`r_${id}.json`, null); if (!r) return toast('No se ha podido abrir la ruta'); vanOn = false; foundVans = null; drawVans(); accessLayer.clearLayers(); plan = null; found = null; openCrag = null; foundCrags = null; openRoute = r; setChase(false); go('map'); drawRoute(r); }
 
 // ---------- Ficha de ruta ----------
 function renderRoute() {
+  foundPins.clearLayers();
   const r = openRoute, s = r.stats || (r.stats = Geo.stats(r.pts)), el = s.max != null, est = !s.time;
   sheet.hidden = false; sheet.scrollTop = 0;
   sheet.innerHTML = `<div class="head"><div><h2>${esc(r.name)}</h2><span class="small mut">${esc([r.act, r.diff, r.temp ? '' : day(r.date)].filter(Boolean).join(', '))}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
     <div class="nums">${cell(km(s.dist), 'km', 'Distancia')}${el ? cell('+' + num(s.up), 'm', 'Subida') + cell('−' + num(s.down), 'm', 'Bajada') : ''}${cell(hm(est ? Geo.estimate(s) : s.time), '', est ? 'Tiempo estimado' : 'Tiempo total')}${est ? '' : cell(hm(s.moving), '', 'En marcha')}${el ? cell(num(s.max), 'm', 'Altitud máxima') : ''}</div>
+    <div class="row">${r.temp ? '<button class="b" id="keep">Guardar</button>' : ''}<button class="b go" id="fol">Seguir ruta</button></div>
     ${el ? `<svg id="prof"></svg><div id="read">Desliza el dedo por el perfil</div><div class="leg">${SLOPE.map(s => `<span><i style="background:${s[1]}"></i>${s[2]}</span>`).join('')}</div>${splits(r)}` : '<div class="row"><button class="b" id="ele">Calcular desnivel</button></div>'}
-    <div class="row">${r.temp ? '<button class="b" id="keep">Guardar</button>' : ''}<button class="b go" id="fol">Seguir ruta</button></div><div class="row"><button class="b" id="wea">Ver el tiempo</button><button class="b" id="tpl">Avisar de mi plan</button></div>
+    <div class="tiles">${tile('gost', 'Cómo llegar', 'Al inicio de la ruta')}${tile('wea', 'El tiempo', 'Y a qué hora salir')}${tile('off', 'Mapa sin cobertura', 'Descargar esta zona')}${tile('tpl', 'Avisar de mi plan', 'A alguien de confianza')}${tile('share', 'Compartir GPX', 'Por WhatsApp, correo…')}${r.temp ? '' : tile('rev', 'Al revés', 'Copia en sentido contrario')}</div>
     ${r.desc ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(r.desc)}</p>` : ''}${Sources.okUrl(r.link) ? '<div class="row"><button class="b" id="rlink">Abrir ficha original</button></div>' : ''}
     ${(r.wps || []).length ? `<h2 style="margin:18px 0 8px;font-size:18px">Puntos</h2>${r.wps.map((w, i) => `<button class="wp" data-w="${i}">${w.photo ? `<img src="${esc(N.read(w.photo))}" alt="">` : '<i></i>'}<span>${esc(w.name)}</span></button>`).join('')}` : ''}
     ${r.temp ? '' : condHtml(r.cond, 'Estado del camino')}
-    <div class="row"><button class="b" id="off">Descargar mapa</button><button class="b" id="share">Compartir GPX</button></div>
-    ${r.temp ? '' : '<div class="row"><button class="b" id="edit">Editar</button><button class="b" id="rev">Invertir sentido</button><button class="b warn" id="del">Eliminar</button></div>'}`;
+    ${r.temp ? '' : '<div class="row"><button class="b" id="edit">Editar</button><button class="b warn" id="del">Eliminar</button></div>'}`;
   $('#close').onclick = closeSheet;
   sheet.querySelectorAll('[data-w]').forEach(b => b.onclick = () => showWp(r.wps[b.dataset.w]));
   $('#fol').onclick = () => needGps(() => startFollow(r));
   if ($('#rlink')) $('#rlink').onclick = () => { N.openUri(r.link); };
+  $('#gost').onclick = () => { const a = r.pts[0]; N.openUri(`geo:${a[0]},${a[1]}?q=${a[0]},${a[1]}`); };
   $('#wea').onclick = () => weather(r); $('#tpl').onclick = () => trip(r);
   if (!r.temp) $('#cadd').onclick = () => condAdd('route', c => { (r.cond = r.cond || []).push(c); D.close(); if (putRoute(r)) { renderRoute(); toast('Estado apuntado'); } });
   if (!el) $('#ele').onclick = async () => { $('#ele').disabled = true; toast('Calculando el desnivel…'); try { await addElevation(r); if (!r.temp) putRoute(r); if (openRoute === r && tab === 'map') renderRoute(); } catch { if ($('#ele')) $('#ele').disabled = false; toast('No se ha podido calcular. Comprueba la conexión.'); } };
@@ -407,6 +429,8 @@ function joinFound(l) {
   return sortFound(out);
 }
 let foundCat = '', foundQ = '', foundLate = null, foundMiss = [];
+// Al abrirse la lista el mapa encoge: se ajusta para seguir viendo la zona buscada
+const fitBox = (b, min) => { map.invalidateSize({ animate: false }); const B = L.latLngBounds([b[0], b[1]], [b[2], b[3]]), z = Math.min(map.getZoom(), map.getBoundsZoom(B)); setChase(false); map.setView(B.getCenter(), Math.max(min, map.getZoom() - 1, z), { animate: false }); };
 async function findTrails() {
   if (map.getZoom() < 11) return toast('Acerca más el mapa a la zona que te interesa');
   toast('Buscando en todas las fuentes…'); const b = box(), Ls = Sources.ignLayers(b);
@@ -419,7 +443,7 @@ async function findTrails() {
   if (r.every(x => x && !x.ok)) return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
   if (!idleMap()) return;
   closeSheet(); found = joinFound(r.flatMap(x => x ? x.v : [])); foundCat = foundQ = ''; foundLate = mine2 = late; foundMiss = r.map((x, i) => !x ? names[i] : x.ok ? '' : names[i] + ' no responde').filter(Boolean);
-  go('map');
+  go('map'); if (found.length) fitBox(b, 11);
 }
 function lateBar() {
   const e = $('#late'); if (!e) return; const n = foundLate ? foundLate.length : 0, wait = foundMiss.filter(m => !/no responde/.test(m)), bad = foundMiss.filter(m => /no responde/.test(m));
@@ -429,26 +453,36 @@ function lateBar() {
 function renderFound() {
   const cats = GROUP.filter(g => !g[0] || found.some(f => g[2].includes(f.act)));
   sheet.hidden = false; sheet.scrollTop = 0;
-  sheet.innerHTML = `<div class="head"><div><h2>${found.length ? `${num(found.length)} ${found.length === 1 ? 'ruta' : 'rutas'} en esta zona` : 'Sin rutas publicadas aquí'}</h2><span class="small mut">${found.length ? 'Senderos señalizados y rutas de montaña' : 'Mueve el mapa y busca otra vez.'}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div><div id="late"></div>
+  sheet.innerHTML = `<div class="head"><div><h2>${found.length ? `${num(found.length)} ${found.length === 1 ? 'ruta' : 'rutas'} en esta zona` : 'Sin rutas publicadas aquí'}</h2><span class="small mut">${found.length ? 'Toca una línea del mapa o un nombre de la lista' : 'Mueve el mapa y busca otra vez.'}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div><div id="late"></div>
     ${found.length > 12 ? `<input type="search" id="ftq" placeholder="Filtrar por nombre" aria-label="Filtrar por nombre" value="${esc(foundQ)}">` : ''}${cats.length > 2 ? `<div class="chips">${cats.map(g => `<button data-g="${g[0]}"${foundCat === g[0] ? ' class="on"' : ''}>${g[1]}${g[0] ? ` <span>(${found.filter(f => g[2].includes(f.act)).length})</span>` : ''}</button>`).join('')}</div>` : ''}<div id="flist"></div>
     ${found.length ? '<p class="small mut">Datos © colaboradores de OpenStreetMap, © Instituto Geográfico Nacional y FEDME (CC BY 4.0) y © autores de Camptocamp (CC BY-SA 3.0). Una ruta publicada puede estar cortada o cambiada: compruébalo antes de ir.</p>' : ''}`;
   $('#close').onclick = closeSheet; lateBar(); listFound();
   if ($('#ftq')) $('#ftq').oninput = e => { foundQ = e.target.value; listFound(); };
   sheet.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { foundCat = b.dataset.g; sheet.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b)); listFound(); });
 }
+const FCOL = { 'BTT': '#37528c', 'Gravel': '#37528c', 'Bici de carretera': '#37528c', 'Esquí de montaña': '#1c638f', 'Raquetas': '#1c638f', 'Alpinismo': '#211d1a', 'Vía ferrata': '#6b6a37' };
+function drawFound(l) {
+  foundPins.clearLayers();
+  for (const f of l) {
+    const c = FCOL[f.act] || '#b3241a', tap = () => openFound(f);
+    if (f.geo) { foundPins.addLayer(L.polyline(f.geo, { color: '#fcf3dc', weight: 7, opacity: .85, interactive: false })).addLayer(L.polyline(f.geo, { color: c, weight: 3.5, interactive: false })).addLayer(L.polyline(f.geo, { color: c, weight: 24, opacity: 0 }).on('click', tap)); }
+    else if (f.lat != null) foundPins.addLayer(L.marker([f.lat, f.lon], { title: f.name, icon: L.divIcon({ className: '', html: `<div class="fdot"><i style="background:${c}"></i></div>`, iconSize: [36, 36] }) }).on('click', tap));
+  }
+}
 function listFound() {
   const g = GROUP.find(x => x[0] === foundCat), l = found.filter(f => (!foundCat || g[2].includes(f.act)) && plain(`${f.ref} ${f.name}`).includes(plain(foundQ.trim())));
   $('#flist').innerHTML = l.map((f, i) => `<button class="item" data-i="${i}"><span class="ref">${esc(f.ref || '·')}</span><div><strong>${esc(f.name)}</strong><span class="small mut">${esc([f.kind, f.km && `${num(f.km, 1)} km`, f.up && `+${num(f.up)} m`, f.src === 'c2c' && !f.line && 'ficha sin trazado', SRC[f.src]].filter(Boolean).join(', '))}</span></div></button>`).join('') || (found.length ? '<p class="mut">Ninguna coincide.</p>' : '');
-  $('#flist').querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
-    const f = l[b.dataset.i], here = found; b.disabled = true; toast(f.src === 'c2c' && !f.line ? 'Cargando la ficha…' : 'Cargando el trazado…');
-    try {
-      let r; try { r = await loadFound(f); } catch (e) { if (!f.alt) throw e; r = await loadFound(f.alt); }
-      if (!idleMap() || found !== here || openRoute) return; b.disabled = false;
-      if (r.pts.length < 2) return noTrack(f, r);
-      openRoute = { id: f.key, temp: true, name: [f.ref && f.src !== 'c2c' && !f.name.startsWith(f.ref) ? f.ref : '', f.name].filter(Boolean).join(' ').slice(0, 120), act: f.act, diff: '', desc: [r.desc, r.credit].filter(Boolean).join('\n\n'), link: f.link || undefined, date: Date.now(), pts: r.pts, wps: [] };
-      setChase(false); renderRoute(); drawRoute(openRoute);
-    } catch { b.disabled = false; if (found === here) toast('No se ha podido cargar esta ruta'); }
-  });
+  $('#flist').querySelectorAll('[data-i]').forEach(b => b.onclick = () => openFound(l[b.dataset.i], b)); drawFound(l);
+}
+async function openFound(f, b) {
+  const here = found; if (!here) return; if (b) b.disabled = true; toast(f.src === 'c2c' && !f.line ? 'Cargando la ficha…' : 'Cargando el trazado…');
+  try {
+    let r; try { r = await loadFound(f); } catch (e) { if (!f.alt) throw e; r = await loadFound(f.alt); }
+    if (!idleMap() || found !== here || openRoute) return; if (b) b.disabled = false;
+    if (r.pts.length < 2) return noTrack(f, r);
+    openRoute = { id: f.key, temp: true, name: [f.ref && f.src !== 'c2c' && !f.name.startsWith(f.ref) ? f.ref : '', f.name].filter(Boolean).join(' ').slice(0, 120), act: f.act, diff: '', desc: [r.desc, r.credit].filter(Boolean).join('\n\n'), link: f.link || undefined, date: Date.now(), pts: r.pts, wps: [] };
+    setChase(false); renderRoute(); drawRoute(openRoute);
+  } catch { if (b) b.disabled = false; if (found === here) toast('No se ha podido cargar esta ruta'); }
 }
 async function loadFound(f) {
   if (f.src === 'c2c') return Sources.c2cRoute(await get(Sources.c2cDoc('routes', f.id)));
@@ -494,7 +528,7 @@ async function findCrags() {
   if (!idleMap()) return;
   const m = map.getCenter(), [o, t, k] = r.map(x => x ? x.v : []), l = Sources.addCrags(Climb.merge(o, t), k);
   closeSheet(); foundCrags = l.sort((x, y) => Geo.dist([m.lat, m.lng], [x.lat, x.lon]) - Geo.dist([m.lat, m.lng], [y.lat, y.lon]));
-  drawCrags(); go('map');
+  drawCrags(); go('map'); if (l.length) fitBox(b, 10);
   const bad = ['OpenStreetMap', 'OpenBeta', 'Camptocamp'].filter((_, i) => !r[i] || !r[i].ok); if (bad.length) toast(`${bad.join(' y ')} no ${bad.length === 1 ? 'responde' : 'responden'}: puede faltar información`);
 }
 const cragRow = (c, a) => `<button class="item" ${a}><span class="ref">${c.boulder ? 'Bloque' : 'Vías'}</span><div><strong>${esc(c.name)}</strong><span class="small mut">${esc([c.parent, many(c)].filter(Boolean).join(', '))}</span></div></button>`;
@@ -509,7 +543,7 @@ async function showCrag(c) {
   vanOn = false; foundVans = null; drawVans();
   plan = null; found = null; openRoute = null; cursor.remove(); if (!follow) shown.clearLayers();
   if (!mine(c.id)) c.temp = true;
-  openCrag = c; cragBand = ''; setChase(false); go('map'); sheet.scrollTop = 0; drawCrags(); drawAccess(c); map.invalidateSize({ animate: false }); map.setView([c.lat, c.lon], Math.max(map.getZoom(), 15), { animate: false });
+  openCrag = c; cragBand = ''; setChase(false); size(''); go('map'); sheet.scrollTop = 0; drawCrags(); drawAccess(c); map.invalidateSize({ animate: false }); map.setView([c.lat, c.lon], Math.max(map.getZoom(), 15), { animate: false });
   const redraw = () => { if (mine(c.id)) saveCrag(c); if (openCrag === c && tab === 'map') renderCrag(); };
   if (c.uuid && !c.climbs.length && c.count) {
     toast('Cargando las vías…');

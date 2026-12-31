@@ -17,7 +17,7 @@ const Sources = (() => {
     ['nco/CaminoDelCid', 1, 'Senderismo', 'Camino del Cid', [38, -3.8, 42.5, -.1]], ['nco/CaminoDelCid_BTT', 1, 'BTT', 'Camino del Cid', [38, -3.8, 42.5, -.1]], ['nco/CaminosGuadalupe', 1, 'Senderismo', 'Camino a Guadalupe', [37.3, -6.5, 40.5, -3.5]], ['nco/ViaDeLaPlata', 2, 'Gravel', 'Vía de la Plata', [37.2, -6.6, 43.6, -5.5]], ['nco/CaminoDeLaPasion_BTT', 1, 'BTT', 'Camino de la Pasión', [37.1, -5.9, 37.7, -3.8]]];
   const ignLayers = b => LAYERS.filter(l => b[0] <= l[4][2] && b[2] >= l[4][0] && b[1] <= l[4][3] && b[3] >= l[4][1]);
   const ignBase = l => `${NCO}${encodeURI(l[0])}/MapServer/${l[1]}/query?`;
-  const ignList = (l, b) => `${ignBase(l)}where=1%3D1&geometry=${[b[1], b[0], b[3], b[2]].join()}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json`;
+  const ignList = (l, b) => `${ignBase(l)}where=1%3D1&geometry=${[b[1], b[0], b[3], b[2]].join()}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0006&geometryPrecision=4&f=json`; // trazado aproximado, solo para dibujarlo
   // «PR-C 059. Sendero de Vallfogona» -> ref «PR-C 59», nombre «Sendero de Vallfogona»
   function ignName(s) {
     const m = /^((?:GR|PR|SL)[-\s]?[A-Z]{0,3}\s*[\d.]*\d(?:\s?[A-Z]\b)?)\s*[.:]\s*(.+)$/i.exec(s); if (!m) return { ref: '', name: s };
@@ -29,7 +29,7 @@ const Sources = (() => {
       const a = f.attributes || {}, K = Object.keys(a), g = re => { const k = K.find(k => re.test(k) && str(a[k])); return k ? a[k] : ''; };
       const id = g(/^(?:.*\.(?:CNT|CST)\.)?objectid$/), raw = str(g(/^(?:.*\.(?:CNT|CST)\.)?nombre$/) || g(/^n_etapa$/)); if (!+id || !raw) return null;
       const { ref, name } = ignName(raw), way = str(g(/\.(?:cnt|cst)_camino\.nombre$/) || g(/^(?:nombre_camino|grupo_nombre)$/)), ev = l[0] === 'nco/EuroVelo';
-      return { key: `ign-${flat(l[0])}${l[1]}-${id}`, src: 'ign', l, id: +id, act: l[2], kind: l[3], ref: ref || (ev ? 'EV ' + str(g(/^id_ev$/)) : ''), name: way && !name.includes(way) ? `${way}. ${name}` : name,
+      return { key: `ign-${flat(l[0])}${l[1]}-${id}`, src: 'ign', l, id: +id, act: l[2], kind: l[3], ref: ref || (ev ? 'EV ' + str(g(/^id_ev$/)) : ''), name: way && !name.includes(way) ? `${way}. ${name}` : name, geo: f.geometry && Array.isArray(f.geometry.paths) ? f.geometry.paths.map(p => p.filter(fine).map(q => [q[1], q[0]])).filter(p => p.length > 1) : null,
         km: ev ? (pos(a.long_etapa) || 0) / 1000 || null : pos(g(/^(?:.*\.(?:CNT|CST)\.)?longitud$/)), link: okUrl(g(/^(?:.*\.(?:CNT|CST)\.)?url_info$/)) || okUrl(g(/url_info/)) };
     }).filter(Boolean);
   }

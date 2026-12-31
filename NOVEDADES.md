@@ -1,17 +1,18 @@
-Muchas más rutas, sectores y refugios.
+La app, más cómoda de usar.
+
+Mapa
+- Hay un buscador arriba, siempre a mano: rutas, escalada, furgo, refugios o un pueblo.
+- Las rutas que encuentras se dibujan en el mapa: toca una para abrirla.
+- El panel de abajo se puede subir y bajar con el dedo, para ver más mapa o más lista.
+- Fuentes, refugios, cimas y aparcamientos tienen su icono, y puedes ocultar los que no quieras.
 
 Rutas
-- La lupa busca ahora también en el IGN: GR, PR y senderos locales homologados, Caminos Naturales, Vías Verdes, Camino de Santiago, EuroVelo y centros BTT.
-- Y en Camptocamp: excursiones, crestas, ferratas, raquetas, esquí de montaña y nieve, sobre todo en Pirineos y Alpes.
-- Puedes filtrar por tipo y por nombre. Si una ruta está en dos sitios, sale una vez.
-- Cada ruta dice de dónde viene y te deja abrir su ficha original.
+- «Seguir ruta» está arriba del todo, sin tener que bajar.
+- Nuevo botón para que tu app de mapas te lleve al inicio.
 
-Escalada
-- Más sectores y vías de varios largos, de Camptocamp, sumados a los que ya había.
-
-Refugios y fuentes
-- Refugios, cabañas libres y fuentes de Refuges.info: plazas, agua, chimenea, estufa y si están cerrados.
+Guardado
+- Tus rutas, sectores y sitios se ven antes, sin tanto adorno por encima.
 
 Además
-- Si una fuente tarda o no responde, ves las demás y te avisa de lo que falta.
-- En Ajustes, «Probar mapas y servicios» comprueba también las fuentes nuevas.
+- Los botones de guardar o actualizar se ven siempre, aunque el texto sea largo.
+- Pantallas más ordenadas en móviles pequeños y de noche.

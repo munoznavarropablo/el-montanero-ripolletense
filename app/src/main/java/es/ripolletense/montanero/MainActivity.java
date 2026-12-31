@@ -69,7 +69,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             "https://api.open-meteo.com/v1/", "https://nominatim.openstreetmap.org/search?",
             "https://nco.ign.es/server/rest/services/", "https://api.camptocamp.org/", "https://www.refuges.info/api/"};
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3;
-    static final String UA = "ElMontaneroRipolletense/1.14 (Android; app personal de senderismo)";
+    static final String UA = "ElMontaneroRipolletense/1.15 (Android; app personal de senderismo)";
     static final String CRASH = "crash.txt", NAME = "[A-Za-z0-9_-]+\\.(json|jpg)";
     static final long TILE_LIFE = 30L * 24 * 3600 * 1000;
 
