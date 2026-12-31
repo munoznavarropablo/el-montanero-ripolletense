@@ -15,6 +15,7 @@ function power() {
     if (s.chg) x += ', cargando'; else if (s.meta.bat && used >= 3 && h > .4) x += `, para unas ${num(Math.min(99, s.bat / (used / h)))} h más`;
     o.push(`<span${s.bat <= 20 && !s.chg ? ' class="low"' : ''}>${x}</span>`);
   }
+  if (s.recording && !s.paused && pos && !fresh(45000)) o.push('<span class="low">Sin señal GPS</span>');
   if (l) { const d = dusk(l[0], l[1]); if (d && d - Date.now() < 432e5) o.push(`<span${d - Date.now() < 54e5 ? ' class="low"' : ''}>Anochece a las ${hour(d)}</span>`); }
   return o.length ? `<p class="pw">${o.join('')}</p>` : '';
 }

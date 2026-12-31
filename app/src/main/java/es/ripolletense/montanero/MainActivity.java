@@ -65,10 +65,10 @@ import org.json.JSONObject;
 public class MainActivity extends Activity implements LocationListener, SensorEventListener {
     static final String HOST = "montanero.app.local";
     static final String UPDATES = "https://github.com/munoznavarropablo/el-montanero-ripolletense/releases/latest/download/";
-    static final String[] SERVICES = {"https://overpass-api.de/api/interpreter", "https://api.openbeta.io/", "https://brouter.de/brouter?",
+    static final String[] SERVICES = {"https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://api.openbeta.io/", "https://brouter.de/brouter?",
             "https://api.open-meteo.com/v1/", "https://nominatim.openstreetmap.org/search?"};
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3;
-    static final String UA = "ElMontaneroRipolletense/1.12.2 (Android; app personal de senderismo)";
+    static final String UA = "ElMontaneroRipolletense/1.13 (Android; app personal de senderismo)";
     static final String CRASH = "crash.txt", NAME = "[A-Za-z0-9_-]+\\.(json|jpg)";
     static final long TILE_LIFE = 30L * 24 * 3600 * 1000;
 
@@ -79,7 +79,8 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     private ValueCallback<Uri[]> chooser;
     private final java.util.concurrent.ConcurrentLinkedQueue<String> pendingGpx = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private int pendingZip = -1;
-    private boolean ready, listening;
+    private volatile boolean ready;
+    private boolean listening;
     private File photo;
     private SensorManager sensors;
     private Location where;
@@ -172,7 +173,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     @Override public void onLocationChanged(Location l) {
         where = l;
         try {
-            JSONObject o = new JSONObject().put("lat", l.getLatitude()).put("lon", l.getLongitude()).put("t", l.getTime())
+            JSONObject o = new JSONObject().put("lat", l.getLatitude()).put("lon", l.getLongitude()).put("t", l.getTime()).put("age", Math.max(0, (SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos()) / 1000000))
                     .put("acc", l.hasAccuracy() ? l.getAccuracy() : 0).put("spd", l.hasSpeed() ? l.getSpeed() : 0);
             if (l.hasBearing()) o.put("brg", l.getBearing());
             js("App.location(" + o + ")");
@@ -203,7 +204,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         long now = SystemClock.elapsedRealtime();
         if (now - headingAt < 200) return;
         float[] m = new float[9], r = new float[9], o = new float[3];
-        SensorManager.getRotationMatrixFromVector(m, e.values);
+        SensorManager.getRotationMatrixFromVector(m, e.values.length > 4 ? java.util.Arrays.copyOf(e.values, 4) : e.values); // algunos moviles mandan 5 y Android falla
         int x = SensorManager.AXIS_X, y = SensorManager.AXIS_Y;
         switch (getWindowManager().getDefaultDisplay().getRotation()) {
             case Surface.ROTATION_90: x = SensorManager.AXIS_Y; y = SensorManager.AXIS_MINUS_X; break;
@@ -323,8 +324,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             in.reset();
             if (zip) {
                 int n = unpack(in, restoreDir());
-                js("App.restore(" + n + ")");
-                if (!ready) pendingZip = n;
+                runOnUiThread(() -> { if (ready) js("App.restore(" + n + ")"); else pendingZip = n; });
                 return true;
             }
             txt = decode(readAll(in, 60_000_000));
@@ -561,9 +561,13 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
 
         @JavascriptInterface public void setVoice(boolean on) {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("voice", on).apply();
+            poke("voice");
         }
 
-        @JavascriptInterface public void setEco(boolean on) { getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("eco", on).apply(); }
+        @JavascriptInterface public void setEco(boolean on) { getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("eco", on).apply(); poke("eco"); }
+
+        /** Que un cambio en ajustes valga tambien para la salida en curso. */
+        private void poke(String action) { if (TrackService.recording || TrackService.following) track(action, ""); }
 
         /** Horas en milisegundos; 0 quita el recordatorio. */
         @JavascriptInterface public void remind(String turn, String back) {
@@ -595,6 +599,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
                 o.put("loc", MainActivity.this.hasLocation()).put("gps", gpsOn())
                         .put("notif", getSystemService(NotificationManager.class).areNotificationsEnabled())
                         .put("battery", pm.isIgnoringBatteryOptimizations(getPackageName()))
+                        .put("saver", pm.isPowerSaveMode())
                         .put("compass", sensors != null && sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null)
                         .put("maker", Build.MANUFACTURER).put("model", Build.MODEL).put("sdk", Build.VERSION.SDK_INT)
                         .put("version", pi.versionName).put("webview", wv == null ? "" : wv.versionName)
@@ -698,9 +703,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             if (l != null) for (File f : l) {
                 String k = f.getName();
                 if (!k.matches("(r|p|t)_.+")) continue;
-                File to = data(k);
-                to.delete();
-                if (!f.renameTo(to)) bad++;
+                if (!f.renameTo(data(k))) bad++; // sustituye de una vez: nunca queda sin ninguno de los dos
             }
             data("index.json").delete();
             wipe(restoreDir());

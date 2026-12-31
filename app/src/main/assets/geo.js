@@ -77,8 +77,10 @@ const Geo = (() => {
 
   const txt = (n, t) => { for (const c of n.children) if (c.localName === t) return c.textContent.trim(); return ''; };
   function parseGpx(xml) {
-    const doc = new DOMParser().parseFromString(xml.replace(/^\uFEFF/, ''), 'text/xml');
-    if (doc.getElementsByTagName('parsererror').length) throw Error('xml');
+    const read = s => { const d = new DOMParser().parseFromString(s, 'text/xml'); return d.getElementsByTagName('parsererror').length ? null : d; }, raw = xml.replace(/^\uFEFF/, '').trim();
+    // Algunos relojes y webs escriben mal las extensiones o dejan un & suelto: sin eso el recorrido se lee igual
+    const doc = read(raw) || read(raw.replace(/<extensions\b[\s\S]*?<\/extensions>/g, '').replace(/&(?!(?:[a-z]+|#\d+|#x[\da-f]+);)/gi, '&amp;').replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);)[a-z]+;/gi, ' '));
+    if (!doc) throw Error('xml');
     const all = (n, t) => [...n.getElementsByTagNameNS('*', t)];
     const pt = (n, s) => {
       const e = parseFloat(txt(n, 'ele')), t = Date.parse(txt(n, 'time'));

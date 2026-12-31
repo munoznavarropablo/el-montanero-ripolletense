@@ -15,15 +15,16 @@ const cell = (v, u, l) => `<div><b>${v}${u ? `<small>${u}</small>` : ''}</b><spa
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; try { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch { } t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3600); }
 
 // ---------- Datos guardados ----------
-const load = (f, d) => { const s = N.read(f); if (!s) return d; try { return JSON.parse(s); } catch { return d; } };
+const load = (f, d) => { const s = N.read(f); if (!s) return d; try { return JSON.parse(s) ?? d; } catch { if (/^[a-z]+\.json$/.test(f)) N.write(f.replace('.json', '_roto.json'), s); return d; } }; // un archivo danado se aparta, no se pisa
 const save = (f, o) => { const ok = N.write(f, JSON.stringify(o)); if (!ok) toast('No se ha podido guardar. ¿Queda espacio en el móvil?'); return ok; };
 const settings = Object.assign({ layer: 'base', act: 'Senderismo', view: [40.2, -3.7, 6], hint: false }, load('settings.json', {}));
 const keep = () => save('settings.json', settings);
 const summary = r => ({ id: r.id, name: r.name, act: r.act, diff: r.diff, date: r.date, own: r.own, stats: r.stats, shape: shape(r.pts) });
 let index = load('index.json', null);
-if (!index) { // primera vez, o indice danado: se rehace desde las rutas
-  index = JSON.parse(N.list()).filter(f => /^r_.*\.json$/.test(f)).map(f => load(f, null)).filter(Boolean).map(summary);
-  save('index.json', index);
+{ // el indice se cuadra con las rutas que hay de verdad: si el movil se apago a medio guardar, ninguna queda escondida
+  const files = JSON.parse(N.list()).filter(f => /^r_.*\.json$/.test(f)), old = Array.isArray(index) ? index.filter(r => r && r.stats && r.shape && files.includes(`r_${r.id}.json`)) : [], have = new Set(old.map(r => `r_${r.id}.json`));
+  const lost = files.filter(f => !have.has(f)).map(f => { try { const r = load(f, null); if (!r || !r.id || `r_${r.id}.json` !== f || !Array.isArray(r.pts) || r.pts.length < 2) return null; r.stats = r.stats || Geo.stats(r.pts); return summary(r); } catch { return null; } }).filter(Boolean);
+  const same = Array.isArray(index) && index.length === old.length && !lost.length; index = old.concat(lost); if (!same) save('index.json', index);
 }
 function putRoute(r) {
   r.stats = Geo.stats(r.pts);
@@ -90,7 +91,7 @@ function pointer() { // andando manda el GPS; parado, la brujula
   const e = me && me.getElement()?.firstChild; if (!e) return; const h = pos.brg != null && pos.spd > .8 && fresh(5000) ? pos.brg : head;
   e.classList.toggle('dir', h != null); if (h != null) e.style.transform = `rotate(${h}deg)`;
 }
-const fresh = (ms = 120000) => pos && Date.now() - pos.t < ms; // al abrir, Android puede dar una posicion de hace horas
+const fresh = (ms = 120000) => pos && Date.now() - pos.t < ms; let skew = 0; // al abrir, Android puede dar una posicion de hace horas
 function setChase(v) { chase = v; $('#bLocate').classList.toggle('on', v); if (v && pos) map.setView([pos.lat, pos.lon], Math.max(map.getZoom(), 15)); }
 map.on('dragstart', () => setChase(false));
 $('#bLocate').onclick = () => needGps(() => { setChase(true); if (!pos) toast('Buscando tu posición…'); });
@@ -102,8 +103,8 @@ $('#bLayers').onclick = () => {
 };
 
 // ---------- Dialogos ----------
-const D = $('#dlg');
-function dlg(h) { D.innerHTML = h; D.querySelectorAll('[data-x]').forEach(b => b.onclick = () => D.close()); if (!D.open) D.showModal(); D.scrollTop = 0; }
+const D = $('#dlg'); let dseq = 0;
+function dlg(h) { dseq++; D.innerHTML = h; D.querySelectorAll('[data-x]').forEach(b => b.onclick = () => D.close()); if (!D.open) D.showModal(); D.scrollTop = 0; }
 function ask(t, m, yes, fn) {
   dlg(`<h2>${esc(t)}</h2><p>${esc(m)}</p><div class="row"><button class="b" data-x>Cancelar</button><button class="b go" id="yes">${esc(yes)}</button></div>`);
   $('#yes').onclick = () => { D.close(); fn(); };
@@ -155,11 +156,16 @@ function poll() {
   $('#recLabel').textContent = !s.meta ? 'Grabar' : s.paused ? 'En pausa' : s.recording ? 'Grabando' : 'Sin terminar';
   $('[data-tab=rec]').classList.toggle('live', !!s.recording && !s.paused);
   if (tab === 'rec') renderRec();
+  if (me) me.setOpacity(fresh() ? 1 : .45);
+  if (follow) { // si el servicio ha dejado de vigilar, no hacer creer que avisara
+    if (s.following) follow.live = true; else if (follow.live) { follow = null; N.delete('follow.json'); N.keepScreen(false); $('#follow').hidden = true; shown.clearLayers(); if (openRoute) drawRoute(openRoute, false); toast('Ya no estás siguiendo la ruta'); }
+    if (follow && !fresh()) renderFollow();
+  }
 }
 function resetRec() { N.clearRec(); rec.pts = []; rec.stats = null; rec.draft = { wps: [] }; N.delete('draft.json'); setTrack(recTrack, []); recPins.clearLayers(); }
-let recMode = '';
+let recMode = '', startedAt = 0;
 function renderRec(force) {
-  const s = rec.state, mode = !s.meta ? 'idle' : s.recording ? (s.paused ? 'paused' : 'on') : 'broken';
+  const s = rec.state, mode = !s.meta ? 'idle' : s.recording ? (s.paused ? 'paused' : 'on') : Date.now() - startedAt < 5000 ? 'on' : 'broken'; // Android tarda un momento en arrancar
   sheet.hidden = false;
   if (force || mode !== recMode) {
     recMode = mode;
@@ -179,18 +185,19 @@ function renderRec(force) {
   }
   const box = $('#live'); if (!box) return; $('#pw').innerHTML = power();
   const st = rec.stats || Geo.stats([]), l = rec.pts[rec.pts.length - 1];
-  const t = st.time + (mode === 'on' && l ? Math.max(0, (Date.now() - l[3]) / 1000) : 0);
+  const t = st.time + (mode === 'on' && l ? Math.max(0, (Date.now() + skew - l[3]) / 1000) : 0);
   if (!l) { box.innerHTML = `<div class="wait" style="grid-column:1/-1"><img src="mascota.webp" alt=""><p style="margin:0">Buscando señal GPS. Mejor a cielo abierto; puede tardar un minuto.</p></div>`; return; }
   const sp = pos && Date.now() - pos.t < 6000 ? pos.spd * 3.6 : 0;
   box.innerHTML = cell(km(st.dist), 'km', 'Distancia') + cell(clock(t), '', 'Tiempo') + cell(num(sp, 1), 'km/h', 'Velocidad')
     + cell('+' + num(st.up), 'm', 'Subida') + cell(l[2] == null ? '–' : num(l[2]), l[2] == null ? '' : 'm', 'Altitud') + cell(st.moving > 60 ? num(st.dist / st.moving * 3.6, 1) : '–', st.moving > 60 ? 'km/h' : '', 'Media en marcha');
 }
-const cmd = (a, p = '') => { if (!N.track(a, p)) { toast('Android no ha dejado usar la ubicación'); return false; } setTimeout(poll, 250); return true; };
+const cmd = (a, p = '') => { if (a === 'rec') startedAt = Date.now(); if (!N.track(a, p)) { toast('Android no ha dejado usar la ubicación'); return false; } setTimeout(poll, 250); return true; };
 function startRec() {
   resetRec();
   if (!cmd('rec', JSON.stringify({ act: settings.act, start: Date.now(), bat: rec.state.bat || 0 }))) return;
   setChase(true);
   const st = phone();
+  if (st.saver) toast('Tienes puesto el ahorro de batería del móvil: puede cortar el GPS con la pantalla apagada');
   if (!st.battery || (!settings.hint && xiaomi(st))) {
     settings.hint = true; keep();
     dlg(`<h2>Para que no se corte</h2><p>Puedes apagar la pantalla: la grabación sigue. Algunos móviles (Xiaomi, Huawei, Oppo, Samsung) cierran apps para ahorrar batería.</p>${xiaomi(st) ? '<p>En tu Xiaomi hacen falta dos cosas: <b>batería sin restricciones</b> e <b>inicio automático</b>.</p>' : '<p>Permite que la app use la batería sin restricciones.</p>'}<div class="row">${st.battery ? '' : '<button class="b go" id="s">Batería</button>'}${xiaomi(st) ? '<button class="b go" id="s2">Inicio automático</button>' : ''}</div><div class="row"><button class="b" data-x>Listo</button></div>`);
@@ -310,7 +317,7 @@ function renderRoute() {
     $('#edit').onclick = () => form(r, 'Editar ruta', v => { Object.assign(r, v); if (putRoute(r)) renderRoute(); });
     $('#del').onclick = () => ask('¿Eliminar esta ruta?', `«${r.name}» y sus fotos se borrarán del móvil. No se puede deshacer.`, 'Eliminar', () => { if (follow && follow.r.id === r.id) stopFollow(); dropRoute(r); closeSheet(); go('lib'); toast('Ruta eliminada'); });
     $('#rev').onclick = () => { // sin horas: al reves no tendrian sentido
-      const c = { ...r, own: undefined, id: newId(), name: `${r.name} (al revés)`, date: Date.now(), wps: r.wps.map(({ photo, ...w }) => w), pts: r.pts.slice().reverse().map(p => [p[0], p[1], p[2], null, p[4]]) };
+      const c = { ...r, own: undefined, id: newId(), name: `${r.name} (al revés)`, date: Date.now(), wps: (r.wps || []).map(({ photo, ...w }) => w), pts: r.pts.slice().reverse().map(p => [p[0], p[1], p[2], null, p[4]]) };
       if (putRoute(c)) { view(c.id); toast('Creada una copia en sentido contrario'); }
     };
   }
@@ -370,7 +377,8 @@ function renderFollow() {
     else { follow.at = l.at; const q = tot - l.at; a = q < 30 && tot > 100 ? 'Has llegado' : `Quedan ${km(q)} km`; const m = remaining(follow, l.at); b = q < 30 ? follow.r.name : `${m.ele ? `+${num(m.up)} m. ` : ''}Llegada sobre las ${hour(Date.now() + m.secs * 1000)}`; }
   }
   f.classList.toggle('off', off);
-  f.innerHTML = `<div><b>${a}</b><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b)}</span></div><button class="x" aria-label="Dejar de seguir">${X}</button>`;
+  if (!f.firstChild) f.innerHTML = `<div><b></b><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span></div><button class="x" aria-label="Dejar de seguir">${X}</button>`; // el boton no se rehace cada segundo: se perdian toques
+  f.querySelector('b').textContent = a; f.querySelector('span').textContent = b;
   f.querySelector('.x').onclick = () => ask('¿Dejar de seguir la ruta?', 'Si estás grabando, la grabación continúa.', 'Dejar de seguir', stopFollow);
 }
 
@@ -378,7 +386,7 @@ function renderFollow() {
 const KIND = { hiking: 'Senderismo', foot: 'Paseo', mtb: 'BTT', bicycle: 'Bici de carretera' };
 let httpId = 0; const waiting = {};
 const post = (url, type, body) => new Promise((ok, no) => { const id = ++httpId; waiting[id] = { ok, no }; N.post(id, url, type, body); });
-const overpass = async q => { const f = () => post('https://overpass-api.de/api/interpreter', 'application/x-www-form-urlencoded', 'data=' + encodeURIComponent(q)); let r; try { r = await f(); } catch { await new Promise(k => setTimeout(k, 1500)); r = await f(); } if (!Array.isArray(r.elements)) throw Error('overpass'); return r.elements; }; // suele ir cargado: un reintento
+const overpass = async q => { const f = async h => { const r = await post(`https://${h}/api/interpreter`, 'application/x-www-form-urlencoded', 'data=' + encodeURIComponent(q)); if (!Array.isArray(r.elements) || (!r.elements.length && /error|timed? ?out/i.test(r.remark || ''))) throw Error('overpass'); return r.elements; }; try { return await f('overpass-api.de'); } catch { return f('overpass.kumi.systems'); } }; // suele ir cargado: hay uno de reserva
 const openbeta = async q => { const r = await post('https://api.openbeta.io/', 'application/json', JSON.stringify({ query: q })); if (!r.data) throw Error('openbeta'); return r.data; };
 const box = () => { const b = map.getBounds(); return [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(v => +v.toFixed(4)); };
 async function findTrails() {
@@ -410,7 +418,8 @@ function renderFound() {
 
 // ---------- Escalada y boulder ----------
 let openCrag = null, foundCrags = null, libMode = 'routes', cragBand = '', cragSort = 'wall', cragQ = '';
-let crags = load('crags.json', []);
+const okPt = o => o && o.id && isFinite(o.lat) && isFinite(o.lon) && o.lat != null && o.lon != null;
+let crags = load('crags.json', []); crags = (Array.isArray(crags) ? crags : []).filter(okPt).map(c => ({ ...c, name: String(c.name || 'Sector'), climbs: Array.isArray(c.climbs) ? c.climbs.filter(Boolean).map(v => ({ ...v, name: String(v.name || 'Sin nombre'), grade: String(v.grade || '') })) : [] }));
 const cragPins = L.layerGroup().addTo(map), accessLayer = L.layerGroup().addTo(map);
 const FACE = { N: 'Norte', NE: 'Noreste', E: 'Este', SE: 'Sureste', S: 'Sur', SW: 'Suroeste', W: 'Oeste', NW: 'Noroeste' };
 const ROCK = { limestone: 'Caliza', granite: 'Granito', sandstone: 'Arenisca', conglomerate: 'Conglomerado', basalt: 'Basalto', gneiss: 'Gneis', quartzite: 'Cuarcita', schist: 'Esquisto', slate: 'Pizarra' };
@@ -447,10 +456,10 @@ async function showCrag(c) {
   vanOn = false; foundVans = null; drawVans();
   plan = null; found = null; openRoute = null; cursor.remove(); if (!follow) shown.clearLayers();
   if (!mine(c.id)) c.temp = true;
-  openCrag = c; cragBand = ''; setChase(false); go('map'); drawCrags(); drawAccess(c); map.invalidateSize({ animate: false }); map.setView([c.lat, c.lon], Math.max(map.getZoom(), 15), { animate: false });
+  openCrag = c; cragBand = ''; setChase(false); go('map'); sheet.scrollTop = 0; drawCrags(); drawAccess(c); map.invalidateSize({ animate: false }); map.setView([c.lat, c.lon], Math.max(map.getZoom(), 15), { animate: false });
   if (c.uuid && !c.climbs.length && c.count) {
     toast('Cargando las vías…');
-    try { const a = (await openbeta(Climb.betaDetail(c.uuid))).area; c.climbs = Climb.betaClimbs(a.climbs); c.note = c.note || a.content?.description || ''; if (mine(c.id)) saveCrag(c); if (openCrag === c && tab === 'map') renderCrag(); }
+    try { const a = (await openbeta(Climb.betaDetail(c.uuid))).area; if (!c.climbs.length) c.climbs = Climb.betaClimbs(a.climbs); c.note = c.note || a.content?.description || ''; if (mine(c.id)) saveCrag(c); if (openCrag === c && tab === 'map') renderCrag(); }
     catch { toast('No se han podido cargar las vías de este sector'); }
   }
 }
@@ -463,12 +472,14 @@ const wireTabs = () => { $('#cfg').onclick = setup; document.querySelectorAll('[
 // ---------- Lo que llama Android ----------
 window.App = {
   location(p) {
+    if (p.age != null) { const t = Date.now() - p.age; skew = p.t - t; if (Math.abs(skew) < 3000) skew = 0; p.t = t; } // la edad la dice el sistema: vale aunque el reloj del movil vaya mal
     pos = p; const q = [p.lat, p.lon];
     if (!me) { halo = L.circle(q, { radius: p.acc, color: '#1769d2', weight: 1, fillOpacity: .1, interactive: false }).addTo(map); me = L.marker(q, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), interactive: false, zIndexOffset: 1000 }).addTo(map); }
     halo.setLatLng(q).setRadius(p.acc); me.setLatLng(q); me.setOpacity(fresh() ? 1 : .45);
     pointer();
     if (chase) map.getZoom() < 14 ? map.setView(q, 15) : map.panTo(q);
     if (follow) renderFollow();
+    if ($('#sosbox') && D.open) sosBox();
   },
   heading(h) { head = h; pointer(); },
   restore, update, updateState, backedUp(ok) { if (!ok) toast('No se ha podido hacer la copia. ¿Queda espacio en el móvil?'); },
@@ -478,14 +489,15 @@ window.App = {
     ask('Falta el permiso de ubicación', 'Sin la ubicación precisa no se puede grabar ni seguir rutas. Puedes darlo en los ajustes de la app.', 'Abrir ajustes', () => N.openSettings('app'));
   },
   incoming() { // pueden llegar varios archivos a la vez
-    let id, n = 0, bad = 0;
+    let id, n = 0, bad = 0, json = 0;
     for (let s; (s = N.takeGpx());) {
-      if (/^\uFEFF?\s*\{/.test(s)) { let j = null; try { j = JSON.parse(s.replace(/^\uFEFF/, '')); } catch { } if (j && j.sitios) importVans(j); else importCrags(s); if (!n && !bad) return; continue; }
+      if (/^\uFEFF?\s*\{/.test(s)) { let j = null; try { j = JSON.parse(s.replace(/^\uFEFF/, '')); } catch { } if (j && j.sitios) importVans(j); else importCrags(s); json = 1; if (D.open) { D.addEventListener('close', () => setTimeout(() => App.incoming()), { once: true }); break; } continue; } // si pregunta algo, los demas archivos esperan
       let l = []; try { l = Geo.parseGpx(s); } catch { }
       if (!l.length) { bad++; continue; }
       for (const r of l) { const x = { id: newId(), name: (r.name || 'Ruta importada').slice(0, 120), act: 'Senderismo', diff: 'Moderada', desc: r.desc, date: r.pts[0][3] || Date.now(), pts: r.pts, wps: r.wps }; if (!putRoute(x)) return; id = x.id; n++; }
     }
     if (!n) { if (bad) toast(bad === 1 ? 'Ese archivo no es un GPX con una ruta' : 'Ninguno de los archivos es un GPX con una ruta'); return; }
+    if (json) return toast(n === 1 ? 'Ruta importada' : `${n} rutas importadas`);
     if (D.open) D.close();
     if (n === 1) view(id); else { libMode = 'routes'; go('lib'); }
     toast((n === 1 ? 'Ruta importada' : `${n} rutas importadas`) + (bad ? `. ${bad} ${bad === 1 ? 'archivo no se ha podido leer' : 'archivos no se han podido leer'}` : ''));
@@ -499,10 +511,12 @@ window.App = {
 night(); initExtras(); drawCrags(); drawVans(); poll(); setInterval(() => { if (!document.hidden) poll(); }, 1000); // con la pantalla apagada graba el servicio: no gastar bateria
 if (rec.state.meta) pins(recPins, rec.draft.wps);
 const kept = load('follow.json', null);
+if (!kept && rec.state.following) cmd('stopFollow');
 if (kept && rec.state.following) { startFollow(kept, true); N.keepScreen(true); }
 go(rec.state.meta ? 'rec' : 'map');
 if (kept && !rec.state.following) { ask('¿Sigues con la ruta?', `Estabas siguiendo «${kept.name}» cuando se cerró la app.`, 'Seguir', () => needGps(() => startFollow(kept))); D.querySelector('[data-x]').onclick = () => { D.close(); N.delete('follow.json'); }; }
 if (N.crash() && !D.open) { ask('La app se cerró por un error', 'Si envías el informe se podrá corregir. No lleva tus rutas ni tu posición.', 'Enviar informe', () => { N.shareText(report()); N.clearCrash(); }); D.querySelector('[data-x]').onclick = () => { D.close(); N.clearCrash(); }; }
-N.ready();
+N.ready(); window.arrancada = true;
+if (settings.trip) { const p = settings.trip, f = t => String(t > Date.now() ? t : 0); if (p.back > Date.now()) N.remind(f(p.turn), f(p.back)); } // al reiniciar el movil se pierden las alarmas
 { const v = phone().version; if (v && settings.ver !== v) { if (settings.ver || settings.checked) setTimeout(() => toast(`Actualizada a la versión ${v}`), 900); settings.ver = v; keep(); } }
 autoUpdate();

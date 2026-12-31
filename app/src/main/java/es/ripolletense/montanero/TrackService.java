@@ -23,6 +23,8 @@ import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
@@ -30,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -59,6 +62,8 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
     private long batteryAt;
     private boolean batteryLow;
     private int offCount;
+    private boolean joined;
+    private long wokeAt;
     private TextToSpeech tts;
     private double[] route = new double[0];
 
@@ -74,10 +79,27 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             if (!points.isEmpty()) return;
             File f = new File(c.getFilesDir(), REC);
             if (!f.exists()) return;
-            try (BufferedReader r = new BufferedReader(new FileReader(f))) {
-                for (String l; (l = r.readLine()) != null; ) if (l.split(",").length == 6) points.add(l);
+            try (InputStream in = new FileInputStream(f)) {
+                String s = new String(MainActivity.readAll(in, 100_000_000), StandardCharsets.UTF_8);
+                points.addAll(rows(s));
+                // Si el movil se apago a medio escribir, el punto cortado se quita: el siguiente se pegaria a el
+                String good = points.isEmpty() ? "" : String.join("\n", points) + "\n";
+                if (!good.equals(s)) write(f, good);
             } catch (Exception ignored) { }
         }
+    }
+
+    static final Pattern ROW = Pattern.compile("-?\\d{1,2}\\.\\d+,-?\\d{1,3}\\.\\d+,(-?\\d+\\.\\d+)?,\\d{12,14},\\d{1,6},\\d{1,6}");
+
+    /** Solo filas enteras: una linea rota no puede impedir que se recupere el resto. */
+    static List<String> rows(String s) {
+        List<String> o = new ArrayList<>();
+        int a = 0;
+        for (int b; (b = s.indexOf('\n', a)) >= 0; a = b + 1) { // lo que quede sin salto de linea esta a medias
+            String l = s.substring(a, b);
+            if (ROW.matcher(l).matches()) o.add(l);
+        }
+        return o;
     }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -101,37 +123,54 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             else startForeground(1, note());
         } catch (Exception e) {
-            recording = following = false;
+            lost();
             stopSelf(); // los puntos siguen en rec.csv: la app ofrecera continuar
             return START_NOT_STICKY;
         }
         switch (a) {
             case "rec":
             case "restore":
-                if (a.equals("rec") || new File(getFilesDir(), META).exists()) {
+                // Si ya se habia pulsado Terminar, no se vuelve a grabar sola
+                if (a.equals("rec") || (new File(getFilesDir(), META).exists() && prefs().getBoolean("rec", true))) {
                     if (!recording) { restore(this); resumeFromPoints(); }
                     recording = true;
+                    prefs().edit().putBoolean("rec", true).apply();
+                    getSystemService(NotificationManager.class).cancel(4);
                     paused = a.equals("restore") && prefs().getBoolean("paused", false);
                 }
                 if (a.equals("restore")) loadRoute();
                 break;
             case "pause": paused = true; last = null; break;
             case "resume": paused = false; last = null; seg++; break;
-            case "stopRec": recording = false; paused = false; break;
+            case "stopRec": recording = false; paused = false; prefs().edit().putBoolean("rec", false).apply(); break;
             case "follow": loadRoute(); break;
             case "stopFollow":
                 following = false; deviation = -1; route = new double[0];
                 new File(getFilesDir(), FOLLOW).delete();
                 getSystemService(NotificationManager.class).cancel(2);
                 break;
+            case "eco": lm.removeUpdates(this); lm.removeNmeaListener(this); running = false; break; // cambia el ritmo sin parar
             default: break;
         }
         prefs().edit().putBoolean("paused", recording && paused).apply();
         if (!recording && !following) { stopSelf(); return START_NOT_STICKY; }
         if (tts == null && voice()) tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS && tts != null) tts.setLanguage(new Locale("es", "ES")); });
-        if (!listen()) { recording = following = false; stopSelf(); return START_NOT_STICKY; }
+        if (!listen()) { lost(); stopSelf(); return START_NOT_STICKY; }
         notifyNow();
         return START_STICKY;
+    }
+
+    /** Se ha cortado sin que nadie lo pidiera: hay que decirlo, no dejar que se descubra en casa. */
+    private void lost() {
+        boolean was = recording || (new File(getFilesDir(), META).exists() && prefs().getBoolean("rec", true)), route = following || new File(getFilesDir(), FOLLOW).exists();
+        recording = following = false;
+        if (!was && !route) return;
+        try {
+            getSystemService(NotificationManager.class).notify(4, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle(was ? "Se ha cortado la grabación" : "Ya no sigo la ruta")
+                    .setContentText(was ? "Lo grabado está guardado. Toca para continuar." : "Toca para volver a activarlo.")
+                    .setColor(0xFFB3241A).setContentIntent(open()).setAutoCancel(true).build());
+        } catch (Exception ignored) { }
     }
 
     private void resumeFromPoints() {
@@ -159,7 +198,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             route = new double[a.length()];
             for (int i = 0; i < route.length; i++) route[i] = a.getDouble(i);
             following = route.length >= 4;
-            offCount = 0; lastAlert = 0;
+            offCount = 0; lastAlert = 0; joined = false;
         } catch (Exception e) { following = false; }
     }
 
@@ -196,6 +235,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             lm.addNmeaListener(this, new Handler(Looper.getMainLooper()));
             running = true;
             wake.acquire(24 * 3600 * 1000L);
+            wokeAt = SystemClock.elapsedRealtime();
             return true;
         } catch (SecurityException | IllegalArgumentException e) { return false; }
     }
@@ -206,6 +246,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }
         if (wake.isHeld()) wake.release();
         running = false;
+        getSystemService(NotificationManager.class).cancel(5);
     }
 
     /** El GPS da altura sobre el elipsoide (unos 50 m de mas en Espana); la trama GGA trae la altura sobre el mar. */
@@ -223,6 +264,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
 
     @Override public void onLocationChanged(Location l) {
         checkBattery();
+        if (SystemClock.elapsedRealtime() - wokeAt > 3600_000) { wokeAt = SystemClock.elapsedRealtime(); wake.acquire(24 * 3600 * 1000L); } // travesias de varios dias
         if (following) checkRoute(l);
         if (!recording || paused || !l.hasAccuracy() || l.getAccuracy() > MAX_ACC) return;
         if (last != null) {
@@ -271,15 +313,16 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         if (min < OFF_ROUTE + acc) {
             if (offCount >= (eco() ? 2 : 4)) { nm.cancel(2); say("Has vuelto a la ruta"); }
             offCount = 0;
+            joined = true;
             return;
         }
         long now = SystemClock.elapsedRealtime();
-        if (++offCount >= (eco() ? 2 : 4) && (lastAlert == 0 || now - lastAlert > 60000)) {
+        if (++offCount >= (eco() ? 2 : 4) && (lastAlert == 0 || (joined && now - lastAlert > 60000))) { // camino del inicio basta con decirlo una vez
             lastAlert = now;
-            say("Te has desviado de la ruta");
+            say(joined ? "Te has desviado de la ruta" : "Aún no estás en la ruta");
             nm.notify(2, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)
-                    .setContentTitle("Te has desviado de la ruta")
-                    .setContentText("Estás a " + Math.round(min) + " m del track")
+                    .setContentTitle(joined ? "Te has desviado de la ruta" : "Aún no estás en la ruta")
+                    .setContentText("La tienes a " + (min < 1000 ? Math.round(min) + " m" : String.format(new Locale("es"), "%.1f km", min / 1000)))
                     .setColor(0xFFB3241A).setContentIntent(open()).setAutoCancel(true).build());
         }
     }
@@ -318,6 +361,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
                 .setColor(0xFFB3241A).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open());
         if (recording) b.addAction(new Notification.Action.Builder(null, paused ? "Reanudar" : "Pausar",
                 act(paused ? "resume" : "pause", 1)).build());
+        else if (following) b.addAction(new Notification.Action.Builder(null, "Dejar de seguir", act("stopFollow", 2)).build()); // si se olvida, gasta la bateria
         return b.build();
     }
 
@@ -325,8 +369,15 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
 
     // Obligatorios en Android 8 a 10, donde aun no traen implementacion por defecto.
     @Override public void onStatusChanged(String p, int s, Bundle b) { }
-    @Override public void onProviderEnabled(String p) { }
-    @Override public void onProviderDisabled(String p) { }
+    @Override public void onProviderEnabled(String p) { getSystemService(NotificationManager.class).cancel(5); }
+
+    @Override public void onProviderDisabled(String p) {
+        if (!recording && !following) return;
+        say("El GPS está apagado");
+        getSystemService(NotificationManager.class).notify(5, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("El GPS está apagado").setContentText(recording ? "No se está grabando. Enciende la ubicación." : "No puedo avisarte si te desvías.")
+                .setColor(0xFFB3241A).setContentIntent(open()).setAutoCancel(true).build());
+    }
 
     static void write(File f, String s) throws java.io.IOException {
         File tmp = new File(f.getPath() + ".tmp");

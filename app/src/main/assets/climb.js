@@ -40,7 +40,7 @@ const Climb = (() => {
   const osmQuery = b => `[out:json][timeout:45];(nwr["climbing"](${b});nwr["sport"="climbing"](${b}););(._;node(r);way(r););out center 6000;`;
 
   const betaQuery = b => `{cragsWithin(filter:{bbox:[${b[1]},${b[0]},${b[3]},${b[2]}],zoom:12}){uuid area_name totalClimbs pathTokens metadata{lat lng isBoulder}}}`;
-  const fromBeta = l => (l || []).filter(a => a && a.metadata.lat != null).map(a => ({ id: 'ob-' + a.uuid, uuid: a.uuid, name: a.area_name, parent: (a.pathTokens || []).slice(-2, -1)[0] || '', lat: a.metadata.lat, lon: a.metadata.lng, boulder: !!a.metadata.isBoulder, rock: '', face: '', rule: '', count: a.totalClimbs || 0, note: '', src: 'ob', climbs: [] }));
+  const fromBeta = l => (l || []).filter(a => a && a.metadata?.lat != null && a.metadata.lng != null).map(a => ({ id: 'ob-' + a.uuid, uuid: a.uuid, name: a.area_name, parent: (a.pathTokens || []).slice(-2, -1)[0] || '', lat: a.metadata.lat, lon: a.metadata.lng, boulder: !!a.metadata.isBoulder, rock: '', face: '', rule: '', count: a.totalClimbs || 0, note: '', src: 'ob', climbs: [] }));
   const betaDetail = u => `{area(uuid:"${u}"){content{description} climbs{name length boltsCount grades{french font uiaa yds vscale} type{sport trad bouldering} metadata{leftRightIndex} content{description}}}}`;
   function betaClimbs(l) {
     return (l || []).filter(Boolean).sort((a, b) => (a.metadata?.leftRightIndex ?? 1e6) - (b.metadata?.leftRightIndex ?? 1e6)).map(c => {

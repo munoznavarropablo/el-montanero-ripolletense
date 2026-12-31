@@ -13,7 +13,7 @@ function setup() {
   dlg(`<div class="head"><div><h2>Ajustes</h2><span class="small mut">Versión ${esc(s.version)}</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div>
     <label class="chk"><input type="checkbox" id="sNight"${settings.night ? ' checked' : ''}> Modo noche</label><label class="chk"><input type="checkbox" id="sVoice"${settings.voice ? ' checked' : ''}> Avisos por voz</label>
     <h2 class="sub">¿Está listo para grabar?</h2>
-    ${row(s.loc, 'Ubicación precisa', s.loc ? 'Permitida' : 'Sin ella no se puede grabar', 'loc')}${row(s.gps, 'GPS', s.gps ? 'Encendido' : 'Está apagado', 'gps')}${row(s.notif, 'Avisos', s.notif ? 'Permitidos' : 'No verás si te desvías de la ruta', 'notif')}${row(s.battery, 'Batería sin restricciones', s.battery ? 'Puede grabar con la pantalla apagada' : 'Android podría cortar la grabación', 'battery')}
+    ${row(s.loc, 'Ubicación precisa', s.loc ? 'Permitida' : 'Sin ella no se puede grabar', 'loc')}${row(s.gps, 'GPS', s.gps ? 'Encendido' : 'Está apagado', 'gps')}${row(s.notif, 'Avisos', s.notif ? 'Permitidos' : 'No verás si te desvías de la ruta', 'notif')}${row(s.battery, 'Batería sin restricciones', s.battery ? 'Puede grabar con la pantalla apagada' : 'Android podría cortar la grabación', 'battery')}${s.saver ? row(false, 'Ahorro de batería del móvil', 'Está puesto: puede cortar el GPS con la pantalla apagada. Quítalo antes de salir.', '') : ''}
     ${xiaomi(s) ? '<div class="ck"><i>?</i><div><b>Inicio automático</b><span>Tu móvil es Xiaomi: actívalo para que no cierre la app. No puedo comprobar si ya lo está.</span></div><button class="b" data-s="autostart">Abrir</button></div>' : ''}
     <div id="net"></div><div class="row"><button class="b" id="sNet">Probar mapas y servicios</button></div>
     <div class="row"><button class="b" id="sUpd">Buscar versión nueva</button></div><h2 class="sub">Copia de seguridad</h2><p class="small">Un solo archivo con tus rutas, fotos, sectores, croquis, diario y sitios. Guárdalo fuera del móvil, por ejemplo en Drive.</p><div class="row"><button class="b go" id="sBak">Hacer copia</button><button class="b" id="sRes">Restaurar</button></div>
@@ -58,8 +58,8 @@ function splits(r) {
     if (el[i] != null) { if (ref == null) ref = el[i]; else if (Math.abs(el[i] - ref) >= 5) { if (el[i] > ref) up += el[i] - ref; ref = el[i]; } }
     if (c[i] - c[a] >= 1000 || (i === c.length - 1 && c[i] - c[a] > 100)) { o.push({ d: c[i] - c[a], t, up }); a = i; t = 0; up = 0; }
   }
-  if (o.length < 2) return ''; const pace = x => x.t / (x.d / 1000), mx = Math.max(...o.map(pace)), bici = /BTT|bici|gravel/i.test(r.act);
-  return `<details><summary>Kilómetro a kilómetro</summary><div class="pyr">${o.slice(0, 200).map((x, i) => `<div><b>${x.d < 950 ? num(x.d / 1000, 1) : i + 1}</b><i style="width:${Math.max(4, (bici ? pace(o[0]) && x.d / x.t / Math.max(...o.map(k => k.d / k.t)) : pace(x) / mx) * 40)}%;background:var(--mark)"></i>${bici ? `${num(x.d / x.t * 3.6, 1)} km/h` : `${clock(pace(x)).replace(/^0:/, '')} min`}${x.up >= 5 ? `<span class="mut small">+${num(x.up)} m</span>` : ''}</div>`).join('')}</div></details>`;
+  if (o.length < 2) return ''; const pace = x => x.t / (x.d / 1000), mx = Math.max(...o.map(pace)), bici = /BTT|bici|gravel/i.test(r.act), vel = x => x.t ? x.d / x.t : 0;
+  return `<details><summary>Kilómetro a kilómetro</summary><div class="pyr">${o.slice(0, 200).map((x, i) => `<div><b>${x.d < 950 ? num(x.d / 1000, 1) : i + 1}</b><i style="width:${Math.max(4, (bici ? vel(x) / (Math.max(...o.map(vel)) || 1) : pace(x) / (mx || 1)) * 40)}%;background:var(--mark)"></i>${bici ? `${num(vel(x) * 3.6, 1)} km/h` : `${clock(pace(x)).replace(/^0:/, '')} min`}${x.up >= 5 ? `<span class="mut small">+${num(x.up)} m</span>` : ''}</div>`).join('')}</div></details>`;
 }
 // Volver sobre los propios pasos sin parar de grabar
 function goBack() {

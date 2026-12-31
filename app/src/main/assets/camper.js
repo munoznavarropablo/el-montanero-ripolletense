@@ -2,8 +2,8 @@
 // Furgo y camper: areas, campings, parkings que las admiten y servicios (OpenStreetMap), mas los sitios propios
 const VAN = { area: ['Área de autocaravanas', 'A'], camp: ['Camping', 'C'], park: ['Parking', 'P'], serv: ['Agua y vaciado', 'S'], own: ['Sitio mío', 'M'] };
 const SERV = { water: 'Agua potable', dump: 'Vaciado', power: 'Electricidad', toilets: 'Aseos', shower: 'Duchas' };
-let vans = load0('vans.json'), foundVans = null, vanOn = false, vanKind = '', vanPins = null;
-function load0(f) { try { return JSON.parse(window.Native.read(f)) || []; } catch { return []; } }
+let vans = load0('vans.json').filter(v => v && v.id && VAN[v.kind] && isFinite(v.lat) && isFinite(v.lon) && v.lat != null && v.lon != null).map(v => ({ ...v, name: String(v.name || VAN[v.kind][0]), s: v.s || {} })), foundVans = null, vanOn = false, vanKind = '', vanPins = null;
+function load0(f) { const s = window.Native.read(f); try { const j = s ? JSON.parse(s) : []; return Array.isArray(j) ? j : []; } catch { window.Native.write(f.replace('.json', '_roto.json'), s); return []; } } // danado: se aparta, no se pisa
 const mineVan = id => vans.find(v => v.id === id);
 const yn = v => v == null ? null : !/^(no|none)$/i.test(v);
 const metres = v => { const m = /^\s*(\d+(?:[.,]\d+)?)\s*(m)?\s*$/.exec(v || ''); return m ? +m[1].replace(',', '.') : null; };
@@ -34,7 +34,7 @@ async function findVans() {
   if (!idleMap()) return;
   closeSheet(); vanKind = ''; foundVans = l.map(v => ({ ...v, d: Geo.dist(c, [v.lat, v.lon]) })).sort((a, b) => a.d - b.d); vanOn = true; go('map'); drawVans();
 }
-const vanFacts = v => [VAN[v.kind][0] !== v.name && VAN[v.kind][0], v.fee, v.d != null && `a ${km(v.d)} km`, lowVan(v) && `no cabes: ${num(v.height, 1)} m`].filter(Boolean).join(', ');
+const vanFacts = v => [VAN[v.kind][0] !== v.name && VAN[v.kind][0], v.fee, v.d != null && `a ${km(v.d)} km`, lowVan(v) && `${v.height <= settings.vanH ? 'no cabes' : 'muy justo'}: ${num(v.height, 1)} m`].filter(Boolean).join(', ');
 const vanRow = (v, a) => `<button class="item" ${a}><span class="ref v${VAN[v.kind][1]}">${{ area: 'Área', camp: 'Camping', park: 'Parking', serv: 'Agua', own: 'Mío' }[v.kind]}</span><div><strong>${esc(v.name)}</strong><span class="small ${lowVan(v) ? 'low' : 'mut'}">${esc(vanFacts(v))}</span></div></button>`;
 function renderVanSheet() {
   const cnt = {}; foundVans.forEach(v => { cnt[v.kind] = (cnt[v.kind] || 0) + 1; }); const l = foundVans.filter(v => !vanKind || v.kind === vanKind);
@@ -49,7 +49,7 @@ function renderVanSheet() {
 function showVan(v) {
   const saved = mineVan(v.id), sv = Object.entries(SERV).filter(([k]) => v.s[k] != null);
   dlg(`<div class="head"><div><h2>${esc(v.name)}</h2><span class="small mut">${esc([VAN[v.kind][0], v.fee, v.rate && `${v.rate} de 5`].filter(Boolean).join(', '))}</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div>
-    ${v.height ? `<p class="rule${lowVan(v) ? ' bad' : ''}">Altura máxima ${num(v.height, 1)} m${lowVan(v) ? `. Tu furgo mide ${num(settings.vanH, 2)} m: no cabes.` : ''}</p>` : ''}
+    ${v.height ? `<p class="rule${lowVan(v) ? ' bad' : ''}">Altura máxima ${num(v.height, 1)} m${lowVan(v) ? `. Tu furgo mide ${num(settings.vanH, 2)} m: ${v.height <= settings.vanH ? 'no cabes' : 'pasas muy justo'}.` : ''}</p>` : ''}
     ${sv.length ? `<div class="srv">${sv.map(([k, n]) => `<span class="${v.s[k] ? '' : 'no'}">${v.s[k] ? n : `Sin ${n[0].toLowerCase() + n.slice(1)}`}</span>`).join('')}</div>` : v.kind === 'own' ? '' : '<p class="mut">No constan los servicios que tiene.</p>'}
     ${[v.cap && `Plazas: ${esc(v.cap)}`, v.stay && `Estancia máxima: ${esc(v.stay)}`, v.hours && `Horario: ${esc(v.hours)}`].filter(Boolean).map(x => `<p>${x}</p>`).join('')}${v.note ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(v.note)}</p>` : ''}
     <div class="row"><button class="b go" id="ngo">Cómo llegar</button><button class="b" id="nsv">${saved ? 'Editar' : 'Guardar'}</button></div>

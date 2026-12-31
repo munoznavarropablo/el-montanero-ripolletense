@@ -52,10 +52,10 @@ const skyIcon = c => `<svg viewBox="0 0 24 24">${c <= 1 ? SUN : CLOUD + (c >= 95
 async function weather(r) {
   let top = r.pts[0]; for (const p of r.pts) if ((p[2] ?? -1e9) > (top[2] ?? -1e9)) top = p;
   dlg('<h2>El tiempo en la ruta</h2><p>Consultando la previsión…</p><div class="row"><button class="b" data-x>Cancelar</button></div>');
-  let w;
+  let w; const mySeq = dseq;
   try { w = await get(`https://api.open-meteo.com/v1/forecast?latitude=${top[0].toFixed(4)}&longitude=${top[1].toFixed(4)}${top[2] != null ? `&elevation=${Math.round(top[2])}` : ''}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset&forecast_days=6&timezone=auto`); if (!w.daily) throw 0; }
-  catch { if (D.open) D.close(); return toast('No se ha podido consultar el tiempo. Comprueba la conexión.'); }
-  if (!D.open) return;
+  catch { if (D.open && dseq === mySeq) D.close(); return toast('No se ha podido consultar el tiempo. Comprueba la conexión.'); }
+  if (!D.open || dseq !== mySeq) return; // ya esta en otra cosa: no pisarsela
   const d = w.daily, st = r.stats || Geo.stats(r.pts), secs = Geo.estimate(st) * 1.25;
   dlg(`<h2>El tiempo en la ruta</h2><p class="small mut">${top[2] != null ? `En el punto más alto, a ${num(top[2])} m` : 'En el inicio de la ruta'}</p>${d.time.map((t, i) => {
     const c = d.weather_code[i], g = d.wind_gusts_10m_max[i], warn = [c >= 95 && 'tormenta', g >= 60 && 'viento fuerte', d.temperature_2m_min[i] <= -5 && 'mucho frío', d.temperature_2m_max[i] >= 33 && 'mucho calor'].filter(Boolean), set = new Date(d.sunset[i]).getTime(), go = set - secs * 1000;
@@ -112,7 +112,8 @@ function renderPlan() {
 // ---- Buscar un pueblo, una cima, un refugio ----
 async function findPlace(q) {
   if (q.length < 2) return toast('Escribe un lugar');
-  let l; try { l = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=es&q=${encodeURIComponent(q)}`); } catch { return toast('No se ha podido buscar. Comprueba la conexión.'); }
+  let l; const mySeq = dseq; try { l = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=es&q=${encodeURIComponent(q)}`); } catch { return toast('No se ha podido buscar. Comprueba la conexión.'); }
+  if (!D.open || dseq !== mySeq) return;
   if (!l.length) return toast('No encuentro ese lugar');
   const goto = p => { D.close(); setChase(false); if (tab !== 'map') go('map'); map.setView([+p.lat, +p.lon], p.type === 'city' ? 12 : 14, { animate: false }); };
   if (l.length === 1) return goto(l[0]);
@@ -137,13 +138,22 @@ async function findPoi() {
 }
 
 // ---- Emergencia ----
+function sosPos() { // la mas reciente de las dos: la pantalla o la grabacion
+  const l = rec.pts[rec.pts.length - 1], a = pos && [pos.lat, pos.lon, pos.t, pos.acc], b = l && [l[0], l[1], l[3] - skew, null];
+  return a && b ? (b[2] > a[2] + 30000 ? b : a) : a || b || null;
+}
 function sos() {
-  const l = rec.pts[rec.pts.length - 1], p = pos ? [pos.lat, pos.lon, pos.t, pos.acc] : l ? [l[0], l[1], l[3], null] : null, old = p && Date.now() - p[2] > 60000;
-  const c = p && `${p[0].toFixed(5)}, ${p[1].toFixed(5)}`;
-  dlg(`<h2>Emergencia</h2>${p ? `<p>Tu posición${old ? `, <b>de las ${hour(p[2])}</b>` : ''}:</p><p class="coord">${c}</p>${p[3] ? `<p class="small mut">Precisión de ${num(p[3])} m. Dicta estos números al 112.</p>` : ''}` : '<p>Todavía no tengo tu posición. Sal a cielo abierto y vuelve a abrir esta pantalla.</p>'}
-    <div class="row"><button class="b go" id="s112">Llamar al 112</button></div>${p ? '<div class="row"><button class="b" id="ssend">Enviar mi posición</button></div>' : ''}<div class="row"><button class="b" data-x>Cerrar</button></div><p class="small mut">Sin datos, envíala por SMS. La posición se manda una vez, no se actualiza sola.</p>`);
+  dlg(`<h2>Emergencia</h2><div id="sosbox"></div><div class="row"><button class="b go" id="s112">Llamar al 112</button></div><div class="row" id="srow"><button class="b" id="ssend">Enviar mi posición</button></div><div class="row"><button class="b" data-x>Cerrar</button></div><p class="small mut">Sin datos, envíala por SMS. La posición se manda una vez, no se actualiza sola.</p>`);
   $('#s112').onclick = () => { N.openUri('tel:112'); };
-  if (p) $('#ssend').onclick = () => N.shareText(`Estoy en ${c}${old ? ` (posición de las ${hour(p[2])})` : ''}. https://www.openstreetmap.org/?mlat=${p[0].toFixed(5)}&mlon=${p[1].toFixed(5)}#map=16/${p[0].toFixed(5)}/${p[1].toFixed(5)}`);
+  $('#ssend').onclick = () => { const p = sosPos(); if (!p) return; const old = Date.now() - p[2] > 60000; N.shareText(`Estoy en ${p[0].toFixed(5)}, ${p[1].toFixed(5)}${old ? ` (posición de las ${hour(p[2])})` : ''}. https://www.openstreetmap.org/?mlat=${p[0].toFixed(5)}&mlon=${p[1].toFixed(5)}#map=16/${p[0].toFixed(5)}/${p[1].toFixed(5)}`); };
+  sosBox();
+}
+function sosBox() { if (!$("#sosbox")) return; // se pone al dia sola mientras esta abierta
+  const p = sosPos(), old = p && Date.now() - p[2] > 60000, c = p && `${p[0].toFixed(5)}, ${p[1].toFixed(5)}`, perm = N.hasLocation(), on = perm && N.gpsOn();
+  $('#srow').hidden = !p;
+  $('#sosbox').innerHTML = `${p ? `<p>Tu posición${old ? `, <b>de las ${hour(p[2])}</b>` : ''}:</p><p class="coord">${c}</p>${p[3] ? `<p class="small mut">Precisión de ${num(p[3])} m. Dicta estos números al 112.</p>` : ''}` : '<p>Todavía no tengo tu posición. Sal a cielo abierto y vuelve a abrir esta pantalla.</p>'}
+    ${on ? '' : `<div class="row"><button class="b go" id="sgps">${perm ? 'Encender el GPS' : 'Permitir la ubicación'}</button></div>`}`;
+  if (!on) $('#sgps').onclick = () => { if (perm) return N.openSettings('gps'); afterPerm = sos; N.askLocation(); };
 }
 function explore() {
   dlg(`<h2>Buscar</h2><form id="fp" class="row"><input type="search" id="pq" placeholder="Pueblo, cima, refugio…" aria-label="Lugar"><button class="b go" style="flex:0 0 76px">Ir</button></form>
