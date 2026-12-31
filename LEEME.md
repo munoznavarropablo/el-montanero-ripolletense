@@ -18,6 +18,7 @@ Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajust
 
 - `app/src/main/assets/`: interfaz (`app.js`, `app.css`) y cálculos (`geo.js`).
 - `app/src/main/assets/climb.js`: lectura de sectores y vías de escalada.
+- `app/src/main/assets/sources.js`: IGN, Camptocamp y Refuges.info.
 - `app/src/main/assets/crag.js`: ficha de sector, croquis, acceso, sol, diario y material.
 - `app/src/main/assets/trip.js`: plan de salida, batería, estado de caminos y vías, proyectos y temporizador.
 - `app/src/main/assets/setup.js`: ajustes, comprobaciones, informe de errores y copia completa.
@@ -27,4 +28,4 @@ Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajust
 
 ## Datos y licencias
 
-Caminos: BRouter. Tiempo y altitud: Open-Meteo.com (CC BY 4.0, uso no comercial). Lugares: Nominatim. Escalada: © colaboradores de OpenStreetMap (ODbL) y OpenBeta (CC0). Mapas: © Instituto Geográfico Nacional (CC BY 4.0) y © colaboradores de OpenStreetMap (ODbL). Mapa de senderos © OpenTopoMap (CC-BY-SA). Leaflet (BSD-2). Tipografías Barlow y Ranchers (OFL).
+Caminos: BRouter. Tiempo y altitud: Open-Meteo.com (CC BY 4.0, uso no comercial). Lugares: Nominatim. Senderos oficiales: © Instituto Geográfico Nacional y FEDME (CC BY 4.0). Rutas de montaña y sectores: © autores de Camptocamp (CC BY-SA 3.0). Refugios: Refuges.info (CC BY-SA 2.0). Escalada: © colaboradores de OpenStreetMap (ODbL) y OpenBeta (CC0). Mapas: © Instituto Geográfico Nacional (CC BY 4.0) y © colaboradores de OpenStreetMap (ODbL). Mapa de senderos © OpenTopoMap (CC-BY-SA). Leaflet (BSD-2). Tipografías Barlow y Ranchers (OFL).

@@ -138,7 +138,7 @@ dialog::backdrop{background:#211d1ab3}
 .year{background:var(--card);border:2.5px solid var(--ink);border-radius:14px;padding:12px 14px 2px;margin-bottom:16px}.year .nums{margin:8px 0}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:4px}.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1.5px solid var(--ink);margin-right:5px;vertical-align:-1px}
 .day{display:flex;gap:13px;padding:11px 0;border-top:1px solid #c5a971}.day svg{width:38px;height:38px;flex:none}.day b{font:400 20px Rancho}.day b::first-letter{text-transform:uppercase}.day span{display:block;font-size:14px}.day strong{color:var(--mark)}
-.poi{width:26px;height:26px;border-radius:50%;border:2px solid var(--bg);background:#8a4b14;color:#fff;font:400 15px/22px Rancho;text-align:center;box-shadow:0 1px 4px #0007}.poi.pF{background:#1c638f}.poi.pM{background:#211d1a}.poi.pC{background:#6b6a37}.poi.pP{background:#37528c}
+.poi{width:26px;height:26px;border-radius:50%;border:2px solid var(--bg);background:#8a4b14;color:#fff;font:400 15px/22px Rancho;text-align:center;box-shadow:0 1px 4px #0007}.poi.pF{background:#1c638f}.poi.pM{background:#211d1a}.poi.pC{background:#6b6a37}.poi.pP{background:#37528c}.poi.pX{background:#a51d14}
 .coord{font:600 30px BC;user-select:text;-webkit-user-select:text}
 .chk{display:flex;align-items:center;gap:10px;min-height:48px;margin-top:8px}.chk input{width:24px;height:24px;accent-color:var(--mark);flex:none}
 #toast{margin:0;border:0;width:auto;height:fit-content;bottom:auto;max-width:none}

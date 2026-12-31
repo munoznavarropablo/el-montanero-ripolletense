@@ -6,7 +6,7 @@ const km = m => num(m / 1000, m < 100000 ? 2 : 0);
 const hm = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; };
 const clock = s => { s = Math.max(0, Math.floor(s)); return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map((v, i) => i ? String(v).padStart(2, '0') : v).join(':'); };
 const day = t => new Date(t).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-const ACTS = ['Senderismo', 'Trail running', 'BTT', 'Bici de carretera', 'Gravel', 'Alpinismo', 'Esquí de montaña', 'Raquetas', 'Kayak', 'Paseo', 'Otra'];
+const ACTS = ['Senderismo', 'Trail running', 'BTT', 'Bici de carretera', 'Gravel', 'Alpinismo', 'Esquí de montaña', 'Raquetas', 'Vía ferrata', 'Kayak', 'Paseo', 'Otra'];
 const DIFF = ['Fácil', 'Moderada', 'Difícil', 'Muy difícil'];
 const X = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>';
 const opts = (l, v) => l.map(o => `<option${o === v ? ' selected' : ''}>${o}</option>`).join('');
@@ -299,7 +299,7 @@ function renderRoute() {
     <div class="nums">${cell(km(s.dist), 'km', 'Distancia')}${el ? cell('+' + num(s.up), 'm', 'Subida') + cell('−' + num(s.down), 'm', 'Bajada') : ''}${cell(hm(est ? Geo.estimate(s) : s.time), '', est ? 'Tiempo estimado' : 'Tiempo total')}${est ? '' : cell(hm(s.moving), '', 'En marcha')}${el ? cell(num(s.max), 'm', 'Altitud máxima') : ''}</div>
     ${el ? `<svg id="prof"></svg><div id="read">Desliza el dedo por el perfil</div><div class="leg">${SLOPE.map(s => `<span><i style="background:${s[1]}"></i>${s[2]}</span>`).join('')}</div>${splits(r)}` : '<div class="row"><button class="b" id="ele">Calcular desnivel</button></div>'}
     <div class="row">${r.temp ? '<button class="b" id="keep">Guardar</button>' : ''}<button class="b go" id="fol">Seguir ruta</button></div><div class="row"><button class="b" id="wea">Ver el tiempo</button><button class="b" id="tpl">Avisar de mi plan</button></div>
-    ${r.desc ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(r.desc)}</p>` : ''}
+    ${r.desc ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(r.desc)}</p>` : ''}${Sources.okUrl(r.link) ? '<div class="row"><button class="b" id="rlink">Abrir ficha original</button></div>' : ''}
     ${(r.wps || []).length ? `<h2 style="margin:18px 0 8px;font-size:18px">Puntos</h2>${r.wps.map((w, i) => `<button class="wp" data-w="${i}">${w.photo ? `<img src="${esc(N.read(w.photo))}" alt="">` : '<i></i>'}<span>${esc(w.name)}</span></button>`).join('')}` : ''}
     ${r.temp ? '' : condHtml(r.cond, 'Estado del camino')}
     <div class="row"><button class="b" id="off">Descargar mapa</button><button class="b" id="share">Compartir GPX</button></div>
@@ -307,6 +307,7 @@ function renderRoute() {
   $('#close').onclick = closeSheet;
   sheet.querySelectorAll('[data-w]').forEach(b => b.onclick = () => showWp(r.wps[b.dataset.w]));
   $('#fol').onclick = () => needGps(() => startFollow(r));
+  if ($('#rlink')) $('#rlink').onclick = () => { N.openUri(r.link); };
   $('#wea').onclick = () => weather(r); $('#tpl').onclick = () => trip(r);
   if (!r.temp) $('#cadd').onclick = () => condAdd('route', c => { (r.cond = r.cond || []).push(c); D.close(); if (putRoute(r)) { renderRoute(); toast('Estado apuntado'); } });
   if (!el) $('#ele').onclick = async () => { $('#ele').disabled = true; toast('Calculando el desnivel…'); try { await addElevation(r); if (!r.temp) putRoute(r); if (openRoute === r && tab === 'map') renderRoute(); } catch { if ($('#ele')) $('#ele').disabled = false; toast('No se ha podido calcular. Comprueba la conexión.'); } };
@@ -382,38 +383,90 @@ function renderFollow() {
   f.querySelector('.x').onclick = () => ask('¿Dejar de seguir la ruta?', 'Si estás grabando, la grabación continúa.', 'Dejar de seguir', stopFollow);
 }
 
-// ---------- Senderos senalizados (OpenStreetMap) ----------
-const KIND = { hiking: 'Senderismo', foot: 'Paseo', mtb: 'BTT', bicycle: 'Bici de carretera' };
+// ---------- Senderos y rutas de todas las fuentes abiertas ----------
+const KIND = { hiking: 'Senderismo', foot: 'Paseo', walking: 'Paseo', running: 'Trail running', mtb: 'BTT', bicycle: 'Bici de carretera', ski: 'Esquí de montaña', snowshoe: 'Raquetas', horse: 'Otra', via_ferrata: 'Vía ferrata' };
+const SRC = { osm: 'OpenStreetMap', ign: 'IGN', c2c: 'Camptocamp' }, CREDIT = { osm: 'Trazado © colaboradores de OpenStreetMap', ign: 'Trazado © Instituto Geográfico Nacional y FEDME, CC BY 4.0' };
+const GROUP = [['', 'Todo'], ['pie', 'A pie', ['Senderismo', 'Paseo', 'Trail running']], ['bici', 'Bici', ['BTT', 'Gravel', 'Bici de carretera']], ['alta', 'Alpinismo', ['Alpinismo']], ['fer', 'Ferratas', ['Vía ferrata']], ['nieve', 'Nieve', ['Esquí de montaña', 'Raquetas']], ['otra', 'Otras', ['Otra']]];
 let httpId = 0; const waiting = {};
 const post = (url, type, body) => new Promise((ok, no) => { const id = ++httpId; waiting[id] = { ok, no }; N.post(id, url, type, body); });
 const overpass = async q => { const f = async h => { const r = await post(`https://${h}/api/interpreter`, 'application/x-www-form-urlencoded', 'data=' + encodeURIComponent(q)); if (!Array.isArray(r.elements) || (!r.elements.length && /error|timed? ?out/i.test(r.remark || ''))) throw Error('overpass'); return r.elements; }; try { return await f('overpass-api.de'); } catch { return f('overpass.kumi.systems'); } }; // suele ir cargado: hay uno de reserva
 const openbeta = async q => { const r = await post('https://api.openbeta.io/', 'application/json', JSON.stringify({ query: q })); if (!r.data) throw Error('openbeta'); return r.data; };
 const box = () => { const b = map.getBounds(); return [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(v => +v.toFixed(4)); };
+const pages = async f => { const j = await get(f(0)), n = Math.min(300, j.total || 0), l = (j.documents || []).slice(); for (let k = 100; k < n; k += 100) l.push(...((await get(f(k))).documents || [])); return { documents: l }; };
+const osmTrails = async b => (await overpass(`[out:json][timeout:30];(relation["type"="route"]["route"~"^(hiking|foot|walking|running|mtb|bicycle|ski|snowshoe|horse)$"](${b.join()});way["highway"="via_ferrata"]["name"](${b.join()}););out tags 500;`)).map(x => {
+  const t = x.tags || {}, r = t.highway === 'via_ferrata' ? 'via_ferrata' : t.route, n = t.name || t.ref; if (!n || !KIND[r]) return null;
+  return { key: `osm-${x.type || 'relation'}${x.id}`, src: 'osm', type: x.type || 'relation', id: x.id, act: KIND[r], kind: r === 'horse' ? 'A caballo' : KIND[r], ref: t.ref || t['via_ferrata_scale'] || '', name: n, km: parseFloat(String(t.distance || '').replace(',', '.')) || null, link: Sources.okUrl(t.website), desc: t.description || '' };
+}).filter(Boolean);
+const refKey = r => r.toUpperCase().replace(/[^A-Z0-9.]/g, '').replace(/([A-Z])0+(?=\d)/g, '$1');
+// Primero lo oficial y numerado, luego lo que trae trazado y al final las fichas sin el
+function sortFound(l) { const o = x => x.ref && /^(GR|PR|SL)/i.test(x.ref) ? 0 : x.src !== 'c2c' ? 1 : x.line ? 2 : 3; return l.sort((a, b) => o(a) - o(b) || `${o(a) ? '' : a.ref} ${a.name}`.localeCompare(`${o(b) ? '' : b.ref} ${b.name}`, 'es', { numeric: true })); }
+// El mismo PR o SL suele estar en el IGN y en OpenStreetMap: se ensena uno y el otro queda de reserva
+function joinFound(l) {
+  const off = new Map(), out = [], keys = new Set(); l.forEach(x => { if (x.src === 'ign' && /^(PR|SL)/i.test(x.ref)) off.set(refKey(x.ref), x); });
+  for (const x of l) { if (keys.has(x.key)) continue; keys.add(x.key); const o = x.src === 'osm' && /^(PR|SL)/i.test(x.ref) && off.get(refKey(x.ref)); if (o) o.alt = o.alt || x; else out.push(x); }
+  return sortFound(out);
+}
+let foundCat = '', foundQ = '', foundLate = null, foundMiss = [];
 async function findTrails() {
   if (map.getZoom() < 11) return toast('Acerca más el mapa a la zona que te interesa');
-  toast('Buscando senderos señalizados…');
-  try {
-    const e = await overpass(`[out:json][timeout:30];relation["type"="route"]["route"~"^(hiking|foot|mtb|bicycle)$"](${box().join()});out tags 80;`);
-    if (!idleMap()) return;
-    closeSheet(); found = e.map(x => ({ id: x.id, t: x.tags || {} })).filter(x => x.t.name || x.t.ref).sort((a, b) => (a.t.ref || a.t.name).localeCompare(b.t.ref || b.t.name, 'es', { numeric: true }));
-    go('map');
-  } catch { toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.'); }
+  toast('Buscando en todas las fuentes…'); const b = box(), Ls = Sources.ignLayers(b);
+  const ign = Ls.length ? Promise.allSettled(Ls.map(l => get(Sources.ignList(l, b)).then(j => Sources.ignItems(l, j)))).then(r => { if (r.every(x => x.status === 'rejected')) throw 0; return r.flatMap(x => x.value || []); }) : Promise.resolve([]);
+  const names = ['OpenStreetMap', 'el IGN', 'Camptocamp'], late = []; let mine2 = null;
+  const r = await Sources.gather([osmTrails(b), ign, pages(k => Sources.c2cRoutes(b, k)).then(Sources.c2cItems)], 12000, (i, x) => {
+    if (!mine2 || mine2 !== foundLate) return; foundMiss = foundMiss.filter(n => n !== names[i]); if (!x.ok) foundMiss.push(names[i] + ' no responde'); late.push(...x.v);
+    if (tab === 'map' && found && !openRoute) lateBar();
+  });
+  if (r.every(x => x && !x.ok)) return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
+  if (!idleMap()) return;
+  closeSheet(); found = joinFound(r.flatMap(x => x ? x.v : [])); foundCat = foundQ = ''; foundLate = mine2 = late; foundMiss = r.map((x, i) => !x ? names[i] : x.ok ? '' : names[i] + ' no responde').filter(Boolean);
+  go('map');
+}
+function lateBar() {
+  const e = $('#late'); if (!e) return; const n = foundLate ? foundLate.length : 0, wait = foundMiss.filter(m => !/no responde/.test(m)), bad = foundMiss.filter(m => /no responde/.test(m));
+  e.innerHTML = `${n ? `<button class="b go" id="addl">Añadir ${num(n)} más que acaban de llegar</button>` : ''}${wait.length ? `<p class="small mut">Falta por contestar: ${esc(wait.join(' y '))}.</p>` : ''}${bad.length ? `<p class="small mut">${esc(bad.join('. '))}: puede faltar información.</p>` : ''}`;
+  if (n) $('#addl').onclick = () => { found = joinFound(found.flatMap(x => x.alt ? [x, x.alt] : [x]).concat(foundLate.splice(0))); renderFound(); };
 }
 function renderFound() {
+  const cats = GROUP.filter(g => !g[0] || found.some(f => g[2].includes(f.act)));
   sheet.hidden = false; sheet.scrollTop = 0;
-  sheet.innerHTML = `<div class="head"><div><h2>${found.length ? 'Senderos en esta zona' : 'Sin senderos señalizados aquí'}</h2><span class="small mut">${found.length ? 'Datos de OpenStreetMap' : 'Mueve el mapa y busca otra vez.'}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
-    ${found.map((f, i) => `<button class="item" data-i="${i}"><span class="ref">${esc(f.t.ref || '·')}</span><div><strong>${esc(f.t.name || f.t.ref)}</strong><span class="small mut">${KIND[f.t.route]}${parseFloat(f.t.distance) ? `, ${num(parseFloat(f.t.distance), 1)} km` : ''}</span></div></button>`).join('')}`;
-  $('#close').onclick = closeSheet;
-  sheet.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
-    const f = found[b.dataset.i]; b.disabled = true; toast('Cargando el trazado…');
+  sheet.innerHTML = `<div class="head"><div><h2>${found.length ? `${num(found.length)} ${found.length === 1 ? 'ruta' : 'rutas'} en esta zona` : 'Sin rutas publicadas aquí'}</h2><span class="small mut">${found.length ? 'Senderos señalizados y rutas de montaña' : 'Mueve el mapa y busca otra vez.'}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div><div id="late"></div>
+    ${found.length > 12 ? `<input type="search" id="ftq" placeholder="Filtrar por nombre" aria-label="Filtrar por nombre" value="${esc(foundQ)}">` : ''}${cats.length > 2 ? `<div class="chips">${cats.map(g => `<button data-g="${g[0]}"${foundCat === g[0] ? ' class="on"' : ''}>${g[1]}${g[0] ? ` <span>(${found.filter(f => g[2].includes(f.act)).length})</span>` : ''}</button>`).join('')}</div>` : ''}<div id="flist"></div>
+    ${found.length ? '<p class="small mut">Datos © colaboradores de OpenStreetMap, © Instituto Geográfico Nacional y FEDME (CC BY 4.0) y © autores de Camptocamp (CC BY-SA 3.0). Una ruta publicada puede estar cortada o cambiada: compruébalo antes de ir.</p>' : ''}`;
+  $('#close').onclick = closeSheet; lateBar(); listFound();
+  if ($('#ftq')) $('#ftq').oninput = e => { foundQ = e.target.value; listFound(); };
+  sheet.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { foundCat = b.dataset.g; sheet.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b)); listFound(); });
+}
+function listFound() {
+  const g = GROUP.find(x => x[0] === foundCat), l = found.filter(f => (!foundCat || g[2].includes(f.act)) && plain(`${f.ref} ${f.name}`).includes(plain(foundQ.trim())));
+  $('#flist').innerHTML = l.map((f, i) => `<button class="item" data-i="${i}"><span class="ref">${esc(f.ref || '·')}</span><div><strong>${esc(f.name)}</strong><span class="small mut">${esc([f.kind, f.km && `${num(f.km, 1)} km`, f.up && `+${num(f.up)} m`, f.src === 'c2c' && !f.line && 'ficha sin trazado', SRC[f.src]].filter(Boolean).join(', '))}</span></div></button>`).join('') || (found.length ? '<p class="mut">Ninguna coincide.</p>' : '');
+  $('#flist').querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
+    const f = l[b.dataset.i], here = found; b.disabled = true; toast(f.src === 'c2c' && !f.line ? 'Cargando la ficha…' : 'Cargando el trazado…');
     try {
-      const e = (await overpass(`[out:json][timeout:30];relation(${f.id});out geom;`))[0];
-      const w = (e.members || []).filter(m => m.type === 'way' && m.geometry && !/alternat|excursion|approach|connection/.test(m.role)).map(m => m.geometry.filter(Boolean).map(g => [g.lat, g.lon]));
-      const pts = Geo.joinWays(w); if (pts.length < 2) throw 0; if (!idleMap() || !found || !found.includes(f)) return;
-      openRoute = { id: 'osm' + f.id, temp: true, name: [f.t.ref, f.t.name].filter(Boolean).join(' '), act: KIND[f.t.route], diff: '', desc: [f.t.description, 'Trazado © colaboradores de OpenStreetMap'].filter(Boolean).join('\n'), date: Date.now(), pts, wps: [] };
+      let r; try { r = await loadFound(f); } catch (e) { if (!f.alt) throw e; r = await loadFound(f.alt); }
+      if (!idleMap() || found !== here || openRoute) return; b.disabled = false;
+      if (r.pts.length < 2) return noTrack(f, r);
+      openRoute = { id: f.key, temp: true, name: [f.ref && f.src !== 'c2c' && !f.name.startsWith(f.ref) ? f.ref : '', f.name].filter(Boolean).join(' ').slice(0, 120), act: f.act, diff: '', desc: [r.desc, r.credit].filter(Boolean).join('\n\n'), link: f.link || undefined, date: Date.now(), pts: r.pts, wps: [] };
       setChase(false); renderRoute(); drawRoute(openRoute);
-    } catch { b.disabled = false; toast('No se ha podido cargar este sendero'); }
+    } catch { b.disabled = false; if (found === here) toast('No se ha podido cargar esta ruta'); }
   });
+}
+async function loadFound(f) {
+  if (f.src === 'c2c') return Sources.c2cRoute(await get(Sources.c2cDoc('routes', f.id)));
+  let pts;
+  if (f.src === 'ign') pts = Sources.ignPts(await get(Sources.ignGeom(f)));
+  else {
+    const e = (await overpass(`[out:json][timeout:30];${f.type}(${f.id});out geom;`))[0], g = l => l.filter(Boolean).map(g => [g.lat, g.lon]);
+    pts = Geo.joinWays(e.geometry ? [g(e.geometry)] : (e.members || []).filter(m => m.type === 'way' && m.geometry && !/alternat|excursion|approach|connection/.test(m.role)).map(m => g(m.geometry)));
+  }
+  if (pts.length < 2) throw Error('sin trazado');
+  return { pts, desc: f.desc || (f.src === 'ign' ? f.kind : ''), credit: CREDIT[f.src] };
+}
+function noTrack(f, r) {
+  dlg(`<div class="head"><div><h2>${esc(f.name)}</h2><span class="small mut">${esc([f.kind, f.ref, f.up && `+${num(f.up)} m`].filter(Boolean).join(', '))}</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div><p class="rule">Nadie ha publicado el trazado: solo la descripción y un punto de referencia, que puede ser la cima y no la salida.</p>
+    ${r.desc ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(r.desc)}</p>` : '<p class="mut">La ficha no tiene descripción.</p>'}<p class="small mut" style="overflow-wrap:anywhere">${esc(r.credit)}</p>
+    <div class="row"><button class="b" id="nmap">Ver el punto</button><button class="b go" id="nlink">Abrir ficha</button></div>`);
+  $('#nlink').onclick = () => { N.openUri(f.link); };
+  $('#nmap').onclick = () => { D.close(); setChase(false); map.setView([f.lat, f.lon], 14, { animate: false }); shown.clearLayers(); shown.addLayer(L.marker([f.lat, f.lon], { icon: L.divIcon({ className: '', html: '<div class="poi pM">?</div>', iconSize: [26, 26] }) })); };
 }
 
 // ---------- Escalada y boulder ----------
@@ -436,18 +489,18 @@ function drawCrags() {
 async function findCrags() {
   if (map.getZoom() < 10) return toast('Acerca más el mapa a la zona que te interesa');
   toast('Buscando sectores…'); const b = box();
-  const [o, t] = await Promise.allSettled([overpass(Climb.osmQuery(b.join())).then(Climb.fromOsm), openbeta(Climb.betaQuery(b)).then(d => Climb.fromBeta(d.cragsWithin))]);
-  if (o.status === 'rejected' && t.status === 'rejected') return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
+  const r = await Sources.gather([overpass(Climb.osmQuery(b.join())).then(Climb.fromOsm), openbeta(Climb.betaQuery(b)).then(d => Climb.fromBeta(d.cragsWithin)), Promise.all([pages(k => Sources.c2cWalls(b, k)), pages(k => Sources.c2cClimbs(b, k))]).then(([w, v]) => Sources.c2cCrags(w.documents, v.documents))], 25000);
+  if (r.every(x => x && !x.ok)) return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
   if (!idleMap()) return;
-  const m = map.getCenter(), l = Climb.merge(o.value || [], t.value || []);
+  const m = map.getCenter(), [o, t, k] = r.map(x => x ? x.v : []), l = Sources.addCrags(Climb.merge(o, t), k);
   closeSheet(); foundCrags = l.sort((x, y) => Geo.dist([m.lat, m.lng], [x.lat, x.lon]) - Geo.dist([m.lat, m.lng], [y.lat, y.lon]));
   drawCrags(); go('map');
-  if (o.status === 'rejected') toast('OpenStreetMap no responde: puede faltar información'); else if (t.status === 'rejected') toast('OpenBeta no responde: puede faltar información');
+  const bad = ['OpenStreetMap', 'OpenBeta', 'Camptocamp'].filter((_, i) => !r[i] || !r[i].ok); if (bad.length) toast(`${bad.join(' y ')} no ${bad.length === 1 ? 'responde' : 'responden'}: puede faltar información`);
 }
 const cragRow = (c, a) => `<button class="item" ${a}><span class="ref">${c.boulder ? 'Bloque' : 'Vías'}</span><div><strong>${esc(c.name)}</strong><span class="small mut">${esc([c.parent, many(c)].filter(Boolean).join(', '))}</span></div></button>`;
 function renderFoundCrags() {
   drawCrags(); sheet.hidden = false; sheet.scrollTop = 0; const l = foundCrags;
-  sheet.innerHTML = `<div class="head"><div><h2>${l.length ? `${num(l.length)} ${l.length === 1 ? 'sector' : 'sectores'} en esta zona` : 'No hay sectores registrados aquí'}</h2><span class="small mut">${l.length ? 'Datos de OpenStreetMap y OpenBeta' : 'Puedes añadir el tuyo con lo que sepas.'}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
+  sheet.innerHTML = `<div class="head"><div><h2>${l.length ? `${num(l.length)} ${l.length === 1 ? 'sector' : 'sectores'} en esta zona` : 'No hay sectores registrados aquí'}</h2><span class="small mut">${l.length ? 'Datos de OpenStreetMap, OpenBeta y Camptocamp' : 'Puedes añadir el tuyo con lo que sepas.'}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
     ${l.slice(0, 200).map((c, i) => cragRow(c, `data-i="${i}"`)).join('')}<div class="row"><button class="b" id="add">Añadir un sector mío</button></div>`;
   $('#close').onclick = closeSheet; $('#add').onclick = () => editCrag();
   sheet.querySelectorAll('[data-i]').forEach(b => b.onclick = () => showCrag(mine(l[b.dataset.i].id) || l[b.dataset.i]));
@@ -457,11 +510,14 @@ async function showCrag(c) {
   plan = null; found = null; openRoute = null; cursor.remove(); if (!follow) shown.clearLayers();
   if (!mine(c.id)) c.temp = true;
   openCrag = c; cragBand = ''; setChase(false); go('map'); sheet.scrollTop = 0; drawCrags(); drawAccess(c); map.invalidateSize({ animate: false }); map.setView([c.lat, c.lon], Math.max(map.getZoom(), 15), { animate: false });
+  const redraw = () => { if (mine(c.id)) saveCrag(c); if (openCrag === c && tab === 'map') renderCrag(); };
   if (c.uuid && !c.climbs.length && c.count) {
     toast('Cargando las vías…');
-    try { const a = (await openbeta(Climb.betaDetail(c.uuid))).area; if (!c.climbs.length) c.climbs = Climb.betaClimbs(a.climbs); c.note = c.note || a.content?.description || ''; if (mine(c.id)) saveCrag(c); if (openCrag === c && tab === 'map') renderCrag(); }
-    catch { toast('No se han podido cargar las vías de este sector'); }
+    try { const a = (await openbeta(Climb.betaDetail(c.uuid))).area; if (!c.climbs.length) c.climbs = Climb.betaClimbs(a.climbs).concat(c.later || []); delete c.later; c.note = c.note || a.content?.description || ''; redraw(); }
+    catch { toast('No se han podido cargar las vías de este sector'); if (c.later && !c.climbs.length) { c.climbs = c.later; delete c.later; redraw(); } }
   }
+  if (c.c2c && !(c.note || '').includes('camptocamp.org/waypoints/')) try { Sources.addVias(c, Sources.wallInfo(c, await get(Sources.c2cDoc('waypoints', c.c2c)))); redraw(); } catch { /* el resto de la ficha ya esta en pantalla */ }
+
 }
 function addVias(c) {
   dlg(`<h2>Añadir ${c.boulder ? 'bloques' : 'vías'}</h2><p class="small">Una por línea, separando con punto y coma: nombre; grado; metros; chapas. Solo el nombre es obligatorio.</p><textarea id="vl" style="min-height:170px" aria-label="Lista de vías" placeholder="${c.boulder ? 'La panza; 6B+' : 'Placa del pino; 6a+; 25; 11'}"></textarea><div class="row"><button class="b" data-x>Cancelar</button><button class="b go" id="ok">Añadir</button></div>`);

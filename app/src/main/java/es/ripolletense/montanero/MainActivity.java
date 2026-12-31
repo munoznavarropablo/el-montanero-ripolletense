@@ -66,9 +66,10 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     static final String HOST = "montanero.app.local";
     static final String UPDATES = "https://github.com/munoznavarropablo/el-montanero-ripolletense/releases/latest/download/";
     static final String[] SERVICES = {"https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://api.openbeta.io/", "https://brouter.de/brouter?",
-            "https://api.open-meteo.com/v1/", "https://nominatim.openstreetmap.org/search?"};
+            "https://api.open-meteo.com/v1/", "https://nominatim.openstreetmap.org/search?",
+            "https://nco.ign.es/server/rest/services/", "https://api.camptocamp.org/", "https://www.refuges.info/api/"};
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3;
-    static final String UA = "ElMontaneroRipolletense/1.13 (Android; app personal de senderismo)";
+    static final String UA = "ElMontaneroRipolletense/1.14 (Android; app personal de senderismo)";
     static final String CRASH = "crash.txt", NAME = "[A-Za-z0-9_-]+\\.(json|jpg)";
     static final long TILE_LIFE = 30L * 24 * 3600 * 1000;
 

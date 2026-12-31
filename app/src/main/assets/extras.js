@@ -123,18 +123,31 @@ async function findPlace(q) {
 
 // ---- Fuentes, refugios, miradores y cimas ----
 const POI = [['amenity', 'drinking_water', 'Fuente', 'F'], ['natural', 'spring', 'Manantial', 'F'], ['tourism', 'alpine_hut', 'Refugio guardado', 'R'], ['tourism', 'wilderness_hut', 'Refugio libre', 'R'], ['amenity', 'shelter', 'Cobijo', 'R'], ['tourism', 'viewpoint', 'Mirador', 'M'], ['natural', 'peak', 'Cima', 'C'], ['amenity', 'parking', 'Aparcamiento', 'P']];
+const HUTSTATE = { 'Fermé': 'Cerrado', 'Fermée': 'Cerrada', 'Détruit': 'Destruido', 'Détruite': 'Destruida', 'Clé à récupérer': 'Hay que recoger la llave', 'Clef à récupérer': 'Hay que recoger la llave' };
 async function findPoi() {
   if (map.getZoom() < 12) return toast('Acerca más el mapa a la zona que te interesa');
-  toast('Buscando fuentes, refugios y miradores…'); const b = box().join();
-  let e; try { e = await overpass(`[out:json][timeout:30];(${POI.map(p => `nwr["${p[0]}"="${p[1]}"]${p[1] === 'parking' ? '["access"!~"private|customers"]' : ''}(${b});`).join('')});out center tags 400;`); } catch { return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.'); }
-  if (poi) poi.remove(); poi = L.layerGroup().addTo(map); let n = 0;
-  for (const x of e) {
-    const t = x.tags || {}, k = POI.find(p => t[p[0]] === p[1]), lat = x.lat ?? x.center?.lat, lon = x.lon ?? x.center?.lon; if (!k || lat == null) continue; n++;
-    poi.addLayer(L.marker([lat, lon], { icon: L.divIcon({ className: '', html: `<div class="poi p${k[3]}">${k[3]}</div>`, iconSize: [26, 26] }) }).on('click', () => { if (plan) return planTap({ latlng: { lat, lng: lon } });
-      dlg(`<h2>${esc(t.name || k[2])}</h2><p class="mut">${esc([k[2], parseFloat(t.ele) && `${num(parseFloat(t.ele))} m`].filter(Boolean).join(', '))}</p>${t.drinking_water === 'no' ? '<p><b>Agua no potable</b></p>' : k[3] === 'F' ? '<p>Puede estar seca o sin control sanitario. No cuentes solo con ella.</p>' : ''}${t.opening_hours ? `<p>Horario: ${esc(t.opening_hours)}</p>` : ''}${t.phone || t['contact:phone'] ? `<p>Teléfono: ${esc(t.phone || t['contact:phone'])}</p>` : ''}<div class="row"><button class="b" id="pg">Cómo llegar</button><button class="b go" data-x>Cerrar</button></div>`);
-      $('#pg').onclick = () => { D.close(); N.openUri(`geo:${lat},${lon}?q=${lat},${lon}`); }; }));
+  toast('Buscando fuentes, refugios y miradores…'); const b = box();
+  const r = await Sources.gather([overpass(`[out:json][timeout:30];(${POI.map(p => `nwr["${p[0]}"="${p[1]}"]${p[1] === 'parking' ? '["access"!~"private|customers"]' : ''}(${b.join()});`).join('')});out center tags 800;`), get(Sources.huts(b)).then(Sources.hutItems)], 30000);
+  if (r.every(x => x && !x.ok)) return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
+  const [o, h] = r.map(x => x ? x.v : []), l = [];
+  for (const x of o) { const t = x.tags || {}, k = POI.find(p => t[p[0]] === p[1]), lat = x.lat ?? x.center?.lat, lon = x.lon ?? x.center?.lon; if (k && lat != null) l.push({ lat, lon, t, what: k[2], k: k[3], name: t.name || '' }); }
+  for (const x of h) { // el mismo refugio en las dos fuentes sale una vez, con los datos de ambas
+    const same = l.find(p => !p.h && p.k === x.k[1] && Geo.dist([p.lat, p.lon], [x.lat, x.lon]) < (p.k === 'F' ? 30 : 100));
+    if (same) { same.h = x; same.name = same.name || x.name; } else l.push({ lat: x.lat, lon: x.lon, t: {}, h: x, what: x.k[0], k: x.k[1], name: x.name });
   }
-  toast(n ? `${num(n)} puntos en el mapa. Toca uno para ver el detalle.` : 'No hay puntos registrados en esta zona');
+  if (poi) poi.remove(); poi = L.layerGroup().addTo(map);
+  for (const p of l) poi.addLayer(L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="poi p${p.k === '!' ? 'X' : p.k}">${p.k}</div>`, iconSize: [26, 26] }) }).on('click', () => plan ? planTap({ latlng: { lat: p.lat, lng: p.lon } }) : showPoi(p)));
+  const n = l.length, bad = ['OpenStreetMap', 'Refuges.info'].filter((_, i) => !r[i] || !r[i].ok);
+  toast((n ? `${num(n)} puntos en el mapa. Toca uno para ver el detalle.` : 'No hay puntos registrados en esta zona') + (bad.length ? ` ${bad[0]} no responde: puede faltar información.` : ''));
+}
+function showPoi(p) {
+  const { t, h } = p, ele = parseFloat(t.ele) || h && h.ele, tel = t.phone || t['contact:phone'], cap = s => s[0].toUpperCase() + s.slice(1);
+  dlg(`<h2>${esc(p.name || p.what)}</h2><p class="mut">${esc([p.what, ele && `${num(ele)} m`].filter(Boolean).join(', '))}</p>${h && h.state ? `<p class="rule bad"><b>${esc(HUTSTATE[h.state] || h.state)}</b></p>` : ''}${t.drinking_water === 'no' ? '<p><b>Agua no potable</b></p>' : p.k === 'F' ? '<p>Puede estar seca o sin control sanitario. No cuentes solo con ella.</p>' : ''}
+    ${h && h.beds && !/^D.trui/.test(h.state) ? `<p><b>${num(h.beds)} ${h.beds === 1 ? 'plaza' : 'plazas'} para dormir</b></p>` : ''}${h && h.open ? '<p>Le falta una pared: no resguarda del todo.</p>' : ''}${h && h.yes.length ? `<p>${esc(cap(h.yes.join(', ')))}.</p>` : ''}${h && h.no.length ? `<p class="mut">No tiene: ${esc(h.no.join(', '))}.</p>` : ''}
+    ${t.opening_hours ? `<p>Horario: ${esc(t.opening_hours)}</p>` : ''}${tel ? `<p>Teléfono: ${esc(tel)}</p>` : ''}${h ? '<p class="small mut">Datos de Refuges.info (CC BY-SA 2.0). En la ficha, en francés, hay fotos y comentarios recientes.</p>' : ''}
+    <div class="row"><button class="b" id="pg">Cómo llegar</button>${h ? '<button class="b" id="ph">Ver ficha</button>' : ''}<button class="b go" data-x>Cerrar</button></div>`);
+  $('#pg').onclick = () => { D.close(); N.openUri(`geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}`); };
+  if (h) $('#ph').onclick = () => { N.openUri(h.link); };
 }
 
 // ---- Emergencia ----
@@ -157,7 +170,7 @@ function sosBox() { if (!$("#sosbox")) return; // se pone al dia sola mientras e
 }
 function explore() {
   dlg(`<h2>Buscar</h2><form id="fp" class="row"><input type="search" id="pq" placeholder="Pueblo, cima, refugio…" aria-label="Lugar"><button class="b go" style="flex:0 0 76px">Ir</button></form>
-    <h2 style="font-size:21px;margin-top:20px">En la zona del mapa</h2><button class="pick" id="fTrail"><b>Senderos y rutas</b><span>GR, PR, senderos locales y BTT señalizados</span></button>
+    <h2 style="font-size:21px;margin-top:20px">En la zona del mapa</h2><button class="pick" id="fTrail"><b>Senderos y rutas</b><span>Senderos oficiales, montaña, BTT, ferratas y nieve</span></button>
     <button class="pick" id="fClimb"><b>Escalada y boulder</b><span>Sectores con sus vías y bloques</span></button>
     <button class="pick" id="fVan"><b>Furgo y camper</b><span>Áreas, campings, parkings, agua y vaciado</span></button>
     <button class="pick" id="fPoi"><b>Fuentes, refugios y miradores</b><span>También cimas y aparcamientos</span></button>
