@@ -1,19 +1,17 @@
-La app, más cómoda y con cosas nuevas.
+Mapas con más información, fotos y opiniones.
 
 Mapa
-- Hay un buscador arriba, siempre a mano, que recuerda tus últimos lugares.
-- Las rutas que encuentras se dibujan en el mapa: toca una para abrirla.
-- Ordénalas por cercanía o por longitud. Ya no hace falta acercar el mapa antes de buscar.
-- El panel de abajo se puede subir y bajar con el dedo.
-- Fuentes, refugios y cimas tienen su icono, y puedes ocultar los que no quieras.
+- Mantén el dedo pulsado en cualquier sitio: qué es, a qué altitud está, a cuánto de ti, y una ruta hasta allí.
+- Relieve sombreado, para ver montañas y valles en volumen.
+- Pendientes de más de 30°, para salir con nieve. Se activan en el botón de capas.
+- Al acercarte salen los nombres de sectores, cimas, refugios y fuentes.
 
 Rutas
-- Agua y refugios en el recorrido, con el kilómetro en que los encuentras. Puedes guardarlos en la ruta para verlos sin cobertura.
-- Imagen de tu ruta para compartir en Instagram o WhatsApp.
-- Rutas por hacer y hechas.
-- «Seguir ruta» está arriba del todo, y un botón nuevo te lleva hasta el inicio.
+- Opiniones: ponle estrellas y un comentario a tus rutas, y lee cómo estaba la zona según otros montañeros.
+- Fotos del recorrido, por kilómetro.
+- Flechas de sentido y kilómetros sobre el mapa. También puedes pintar la ruta por pendientes.
+- Te dice si es circular, el esfuerzo y la rampa más dura.
 
-Además
-- Tus rutas, sectores y sitios guardados se ven antes.
-- Los botones de guardar o actualizar se ven siempre, aunque el texto sea largo.
-- Pantallas más ordenadas en móviles pequeños y de noche.
+Refugios y sectores
+- Comentarios recientes de cabañas y refugios.
+- Fotos de los alrededores de cada sector.

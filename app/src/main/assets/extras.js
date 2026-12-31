@@ -150,7 +150,7 @@ async function findPoi() {
   if (poi) poi.remove(); poi = L.layerGroup().addTo(map); poi.kinds = {};
   for (const p of l) {
     const g = poi.kinds[p.k] || (poi.kinds[p.k] = L.layerGroup().addTo(poi)), pic = PIC[p.k];
-    g.addLayer(L.marker([p.lat, p.lon], { title: p.name || p.what, icon: L.divIcon({ className: '', html: `<div class="poi p${p.k === '!' ? 'X' : p.k}">${pic[1]}</div>`, iconSize: [30, 30] }) }).on('click', () => plan ? planTap({ latlng: { lat: p.lat, lng: p.lon } }) : showPoi(p)));
+    g.addLayer(L.marker([p.lat, p.lon], { title: p.name || p.what, icon: L.divIcon({ className: '', html: `<div class="poi p${p.k === '!' ? 'X' : p.k}">${pic[1]}</div>${p.name ? `<span class="lb">${esc(p.name)}</span>` : ''}`, iconSize: [30, 30] }) }).on('click', () => plan ? planTap({ latlng: { lat: p.lat, lng: p.lon } }) : showPoi(p)));
   }
   poiBar();
   const n = l.length, bad = ['OpenStreetMap', 'Refuges.info'].filter((_, i) => !r[i] || !r[i].ok);
@@ -206,9 +206,10 @@ function showPoi(p) {
   const { t, h } = p, ele = parseFloat(t.ele) || h && h.ele, tel = t.phone || t['contact:phone'], cap = s => s[0].toUpperCase() + s.slice(1);
   dlg(`<h2>${esc(p.name || p.what)}</h2><p class="mut">${esc([p.what, ele && `${num(ele)} m`].filter(Boolean).join(', '))}</p>${h && h.state ? `<p class="rule bad"><b>${esc(HUTSTATE[h.state] || h.state)}</b></p>` : ''}${t.drinking_water === 'no' ? '<p><b>Agua no potable</b></p>' : p.k === 'F' ? '<p>Puede estar seca o sin control sanitario. No cuentes solo con ella.</p>' : ''}
     ${h && h.beds && !/^D.trui/.test(h.state) ? `<p><b>${num(h.beds)} ${h.beds === 1 ? 'plaza' : 'plazas'} para dormir</b></p>` : ''}${h && h.open ? '<p>Le falta una pared: no resguarda del todo.</p>' : ''}${h && h.yes.length ? `<p>${esc(cap(h.yes.join(', ')))}.</p>` : ''}${h && h.no.length ? `<p class="mut">No tiene: ${esc(h.no.join(', '))}.</p>` : ''}
-    ${t.opening_hours ? `<p>Horario: ${esc(t.opening_hours)}</p>` : ''}${tel ? `<p>Teléfono: ${esc(tel)}</p>` : ''}${h ? '<p class="small mut">Datos de Refuges.info (CC BY-SA 2.0). En la ficha, en francés, hay fotos y comentarios recientes.</p>' : ''}
-    <div class="row"><button class="b" id="pg">Cómo llegar</button>${h ? '<button class="b" id="ph">Ver ficha</button>' : ''}<button class="b go" data-x>Cerrar</button></div>`);
+    ${t.opening_hours ? `<p>Horario: ${esc(t.opening_hours)}</p>` : ''}${tel ? `<p>Teléfono: ${esc(tel)}</p>` : ''}${h ? '<p class="small mut">Datos de Refuges.info (CC BY-SA 2.0).</p>' : ''}
+    ${h && h.id ? '<div id="hc"></div>' : ''}<div class="row"><button class="b" id="pg">Cómo llegar</button>${h ? '<button class="b" id="ph">Ver ficha</button>' : ''}<button class="b go" data-x>Cerrar</button></div>`);
   $('#pg').onclick = () => { D.close(); N.openUri(`geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}`); };
+  if (h && h.id) hutComments(h);
   if (h) $('#ph').onclick = () => { N.openUri(h.link); };
 }
 

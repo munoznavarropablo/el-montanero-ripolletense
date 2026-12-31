@@ -19,7 +19,7 @@ const load = (f, d) => { const s = N.read(f); if (!s) return d; try { return JSO
 const save = (f, o) => { const ok = N.write(f, JSON.stringify(o)); if (!ok) toast('No se ha podido guardar. ¿Queda espacio en el móvil?'); return ok; };
 const settings = Object.assign({ layer: 'base', act: 'Senderismo', view: [40.2, -3.7, 6], hint: false }, load('settings.json', {}));
 const keep = () => save('settings.json', settings);
-const summary = r => ({ id: r.id, name: r.name, act: r.act, diff: r.diff, date: r.date, own: r.own, done: r.done, stats: r.stats, shape: shape(r.pts) });
+const summary = r => ({ id: r.id, name: r.name, act: r.act, diff: r.diff, date: r.date, own: r.own, done: r.done, stars: r.stars || undefined, stats: r.stats, shape: shape(r.pts) });
 let index = load('index.json', null);
 { // el indice se cuadra con las rutas que hay de verdad: si el movil se apago a medio guardar, ninguna queda escondida
   const files = JSON.parse(N.list()).filter(f => /^r_.*\.json$/.test(f)), old = Array.isArray(index) ? index.filter(r => r && r.stats && r.shape && files.includes(`r_${r.id}.json`)) : [], have = new Set(old.map(r => `r_${r.id}.json`));
@@ -65,6 +65,7 @@ function setLayer(k) {
   tiles = L.layerGroup(l.u.map((u, i) => L.tileLayer(u, { maxZoom: 19, maxNativeZoom: l.max, attribution: i ? '' : l.a, zIndex: i + 1 }))).addTo(map);
   settings.layer = k; keep();
 }
+const OVER = [['relief', 'Relieve sombreado', 'Montañas y valles en volumen. España.'], ['steep', 'Pendientes de más de 30°', 'Para nieve: dónde puede haber aludes.']];
 setLayer(LAYERS[settings.layer] ? settings.layer : 'base');
 map.on('moveend', () => { const c = map.getCenter(); settings.view = [+c.lat.toFixed(5), +c.lng.toFixed(5), map.getZoom()]; clearTimeout(map._s); map._s = setTimeout(keep, 1500); });
 new ResizeObserver(() => { if ($('#map').clientWidth) map.invalidateSize({ animate: false }); }).observe($('#map')); // oculto mide 0: no tocar el centro
@@ -81,7 +82,7 @@ function drawRoute(r, fit = true) {
   const g = track('#ffb81f'); setTrack(g, r.pts); shown.addLayer(g);
   const a = r.pts[0], z = r.pts[r.pts.length - 1];
   shown.addLayer(L.marker([z[0], z[1]], { icon: icon('pin z', 18), interactive: false })).addLayer(L.marker([a[0], a[1]], { icon: icon('pin a', 18), interactive: false }));
-  pins(shown, r.wps);
+  pins(shown, r.wps); decorate(r);
   if (fit) { size(''); map.invalidateSize({ animate: false }); map.fitBounds(L.latLngBounds(r.pts.map(p => [p[0], p[1]])), { padding: [34, 34], maxZoom: 16, animate: false }); }
 }
 const pins = (g, wps) => (wps || []).forEach(w => g.addLayer(L.marker([w.lat, w.lon], { icon: icon('pin', 20) }).on('click', () => showWp(w))));
@@ -98,8 +99,10 @@ map.on('dragstart', () => setChase(false));
 $('#bLocate').onclick = () => needGps(() => { setChase(true); if (!pos) toast('Buscando tu posición…'); });
 $('#bLayers').onclick = () => {
   dlg(`<h2>Mapa</h2>${Object.entries(LAYERS).map(([k, l]) => `<button class="lay${k === settings.layer ? ' on' : ''}" data-l="${k}"><i>${l.u.map(u => `<img src="${esc(tileUrl(u, 14, 8283, 6103))}" alt="">`).join('')}</i><div><b>${l.n}</b><span>${l.d}</span></div></button>`).join('')}
+  <h2 class="sub">Añadir encima</h2>${OVER.map(([k, n, d]) => `<label class="chk ov"><input type="checkbox" data-ov="${k}"${settings[k] ? ' checked' : ''}><span><b>${n}</b><br><span class="small mut">${d}</span></span></label>`).join('')}
   <p class="small mut">Mapas guardados en el móvil: ${num(N.cacheMb(), 0)} MB</p><div class="row"><button class="b" id="wipe">Borrar mapas</button><button class="b go" data-x>Hecho</button></div>`);
   D.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { setLayer(b.dataset.l); D.close(); });
+  D.querySelectorAll('[data-ov]').forEach(b => b.onchange = () => { settings[b.dataset.ov] = b.checked; keep(); overlays(); if (b.checked && b.dataset.ov === 'steep' && map.getZoom() < 11) toast('Las pendientes se ven al acercar el mapa'); });
   $('#wipe').onclick = () => ask('¿Borrar los mapas guardados?', 'Tus rutas no se tocan. Sin cobertura no verás el mapa hasta que lo vuelvas a descargar.', 'Borrar', () => { N.clearCache(); toast('Mapas borrados'); });
 };
 
@@ -308,7 +311,7 @@ function items() {
   if (!index.some(isDone) || index.every(isDone)) filt.done = '';
   const l = index.filter(r => (!filt.done || isDone(r) === (filt.done === 'y')) && (!filt.act || r.act === filt.act) && plain(r.name).includes(plain(filt.q)))
     .sort({ date: (a, b) => b.date - a.date, dist: (a, b) => b.stats.dist - a.stats.dist, up: (a, b) => b.stats.up - a.stats.up, name: (a, b) => a.name.localeCompare(b.name, 'es') }[filt.sort]);
-  $('#items').innerHTML = l.map(r => `<button class="item" data-id="${r.id}"><svg class="thumb" viewBox="0 0 64 64"><path d="${esc(r.shape)}"/></svg><div><strong>${esc(r.name)}</strong><span class="small mut">${isDone(r) ? `${esc(r.act)}, ${day(r.date)}` : `<b class="todo">Por hacer</b> ${esc(r.act)}`}</span><br><em>${km(r.stats.dist)} km</em>${r.stats.max != null ? `<em>+${num(r.stats.up)} m</em>` : ''}</div></button>`).join('')
+  $('#items').innerHTML = l.map(r => `<button class="item" data-id="${r.id}"><svg class="thumb" viewBox="0 0 64 64"><path d="${esc(r.shape)}"/></svg><div><strong>${esc(r.name)}</strong><span class="small mut">${isDone(r) ? `${esc(r.act)}, ${day(r.date)}` : `<b class="todo">Por hacer</b> ${esc(r.act)}`}</span><br><em>${km(r.stats.dist)} km</em>${r.stats.max != null ? `<em>+${num(r.stats.up)} m</em>` : ''}${r.stars ? `<em class="st" aria-label="${r.stars} de 5">★ ${r.stars}</em>` : ''}</div></button>`).join('')
     || `<div class="empty">${index.length ? 'Ninguna ruta coincide con la búsqueda.' : '<img src="mascota.webp" alt=""><div><h2>Todavía no hay rutas</h2><p>Graba la primera, importa un GPX que tengas o busca senderos desde el buscador del mapa.</p></div>'}</div>`;
   document.querySelectorAll('.item[data-id]').forEach(b => b.onclick = () => view(b.dataset.id));
 }
@@ -322,9 +325,9 @@ function renderRoute() {
   sheet.hidden = false; sheet.scrollTop = 0;
   sheet.innerHTML = `<div class="head"><div><h2>${esc(r.name)}</h2><span class="small mut">${esc([r.act, r.diff, r.temp ? '' : day(r.date)].filter(Boolean).join(', '))}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
     <div class="nums">${cell(km(s.dist), 'km', 'Distancia')}${el ? cell('+' + num(s.up), 'm', 'Subida') + cell('−' + num(s.down), 'm', 'Bajada') : ''}${cell(hm(est ? Geo.estimate(s) : s.time), '', est ? 'Tiempo estimado' : 'Tiempo total')}${est ? '' : cell(hm(s.moving), '', 'En marcha')}${el ? cell(num(s.max), 'm', 'Altitud máxima') : ''}</div>
-    <div class="row">${r.temp ? '<button class="b" id="keep">Guardar</button>' : ''}<button class="b go" id="fol">Seguir ruta</button></div>
-    ${el ? `<svg id="prof"></svg><div id="read">Desliza el dedo por el perfil</div><div class="leg">${SLOPE.map(s => `<span><i style="background:${s[1]}"></i>${s[2]}</span>`).join('')}</div>${splits(r)}` : '<div class="row"><button class="b" id="ele">Calcular desnivel</button></div>'}
-    <div class="tiles">${tile('gost', 'Cómo llegar', 'Al inicio de la ruta')}${tile('wea', 'El tiempo', 'Y a qué hora salir')}${tile('rpoi', 'Agua y refugios', 'En el recorrido, por km')}${tile('off', 'Mapa sin cobertura', 'Descargar esta zona')}${tile('tpl', 'Avisar de mi plan', 'A alguien de confianza')}${tile('share', 'Compartir GPX', 'Por WhatsApp, correo…')}${r.temp ? '' : tile('card', 'Imagen', 'Para Instagram o WhatsApp') + tile('rev', 'Al revés', 'Copia en sentido contrario')}</div>
+    <p class="small" style="margin:0">${esc(traits(r))}</p><div class="row">${r.temp ? '<button class="b" id="keep">Guardar</button>' : ''}<button class="b go" id="fol">Seguir ruta</button></div>
+    ${el ? `<svg id="prof"></svg><div id="read">Desliza el dedo por el perfil</div><div class="leg">${SLOPE.map(s => `<span><i style="background:${s[1]}"></i>${s[2]}</span>`).join('')}</div><label class="chk sl"><input type="checkbox" id="slm"${settings.slopeLine ? ' checked' : ''}> Pintar estos colores en el mapa</label>${splits(r)}` : '<div class="row"><button class="b" id="ele">Calcular desnivel</button></div>'}
+    <div class="tiles">${tile('ops0', 'Opiniones', r.stars ? `${stars(r.stars)} la tuya` : 'Comentarios y estado')}${tile('pho', 'Fotos', 'Del recorrido')}${tile('gost', 'Cómo llegar', 'Al inicio de la ruta')}${tile('wea', 'El tiempo', 'Y a qué hora salir')}${tile('rpoi', 'Agua y refugios', 'En el recorrido, por km')}${tile('off', 'Mapa sin cobertura', 'Descargar esta zona')}${tile('tpl', 'Avisar de mi plan', 'A alguien de confianza')}${tile('share', 'Compartir GPX', 'Por WhatsApp, correo…')}${r.temp ? '' : tile('card', 'Imagen', 'Para Instagram o WhatsApp') + tile('rev', 'Al revés', 'Copia en sentido contrario')}</div>
     ${r.desc ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(r.desc)}</p>` : ''}${Sources.okUrl(r.link) ? '<div class="row"><button class="b" id="rlink">Abrir ficha original</button></div>' : ''}
     ${(r.wps || []).length ? `<h2 style="margin:18px 0 8px;font-size:18px">Puntos</h2>${r.wps.map((w, i) => `<button class="wp" data-w="${i}">${w.photo ? `<img src="${esc(N.read(w.photo))}" alt="">` : '<i></i>'}<span>${esc(w.name)}</span></button>`).join('')}` : ''}
     ${r.temp ? '' : condHtml(r.cond, 'Estado del camino')}
@@ -333,12 +336,14 @@ function renderRoute() {
   sheet.querySelectorAll('[data-w]').forEach(b => b.onclick = () => showWp(r.wps[b.dataset.w]));
   $('#fol').onclick = () => needGps(() => startFollow(r));
   if ($('#rlink')) $('#rlink').onclick = () => { N.openUri(r.link); };
+  if ($('#slm')) $('#slm').onchange = e => { settings.slopeLine = e.target.checked; keep(); drawRoute(r, false); };
+  $('#ops0').onclick = () => opinions(r); $('#pho').onclick = () => routePhotos(r);
   $('#rpoi').onclick = () => alongRoute(r); if (!r.temp) $('#card').onclick = () => routeCard(r);
   $('#gost').onclick = () => { const a = r.pts[0]; N.openUri(`geo:${a[0]},${a[1]}?q=${a[0]},${a[1]}`); };
   $('#wea').onclick = () => weather(r); $('#tpl').onclick = () => trip(r);
   if (!r.temp) $('#cadd').onclick = () => condAdd('route', c => { (r.cond = r.cond || []).push(c); D.close(); if (putRoute(r)) { renderRoute(); toast('Estado apuntado'); } });
   if (!el) $('#ele').onclick = async () => { $('#ele').disabled = true; toast('Calculando el desnivel…'); try { await addElevation(r); if (!r.temp) putRoute(r); if (openRoute === r && tab === 'map') renderRoute(); } catch { if ($('#ele')) $('#ele').disabled = false; toast('No se ha podido calcular. Comprueba la conexión.'); } };
-  $('#share').onclick = () => { if (!N.shareGpx(r.name, Geo.toGpx([{ ...r, desc: [r.desc, condText(r.cond)].filter(Boolean).join('\n') }]))) toast('No se ha podido crear el GPX'); };
+  $('#share').onclick = () => { if (!N.shareGpx(r.name, Geo.toGpx([{ ...r, desc: [r.desc, reviewText(r), condText(r.cond)].filter(Boolean).join('\n') }]))) toast('No se ha podido crear el GPX'); };
   $('#off').onclick = () => offline(r);
   if (r.temp) $('#keep').onclick = () => { delete r.temp; r.id = newId(); r.date = Date.now(); if (putRoute(r)) { renderRoute(); toast('Guardada en Mis rutas'); } };
   else {
@@ -532,7 +537,7 @@ function drawCrags() {
   cragPins.clearLayers(); const seen = new Set();
   for (const c of crags.concat(foundCrags || [])) {
     if (seen.has(c.id)) continue; seen.add(c.id);
-    cragPins.addLayer(L.marker([c.lat, c.lon], { title: c.name, icon: L.divIcon({ className: '', html: `<div class="crag${c.boulder ? ' bl' : ''}${openCrag && openCrag.id === c.id ? ' sel' : ''}"><svg viewBox="0 0 24 24">${c.boulder ? '<path d="M4 18 6 10l6-5 7 5 1 8z"/>' : '<path d="M6 20V9l5-5 7 4v12M11 20v-6"/>'}</svg></div>`, iconSize: [34, 34] }) }).on('click', () => plan ? planTap({ latlng: { lat: c.lat, lng: c.lon } }) : showCrag(mine(c.id) || c)));
+    cragPins.addLayer(L.marker([c.lat, c.lon], { title: c.name, icon: L.divIcon({ className: '', html: `<div class="crag${c.boulder ? ' bl' : ''}${openCrag && openCrag.id === c.id ? ' sel' : ''}"><svg viewBox="0 0 24 24">${c.boulder ? '<path d="M4 18 6 10l6-5 7 5 1 8z"/>' : '<path d="M6 20V9l5-5 7 4v12M11 20v-6"/>'}</svg></div><span class="lb">${esc(c.name)}</span>`, iconSize: [34, 34] }) }).on('click', () => plan ? planTap({ latlng: { lat: c.lat, lng: c.lon } }) : showCrag(mine(c.id) || c)));
   }
 }
 async function findCrags() {
@@ -613,7 +618,7 @@ window.App = {
   http(id) { const w = waiting[id]; delete waiting[id]; const t = N.takeHttp(id); if (!w) return; try { w.ok(JSON.parse(t)); } catch (e) { w.no(e); } },
   back() { if (D.open) D.close(); else if (topoOpen) closeTopo(); else if (plan && tab === 'map') $('#close').click(); else if (vanOn && tab === 'map') closeSheet(); else if (tab === 'map' && openCrag && foundCrags) { openCrag = null; renderFoundCrags(); } else if (tab === 'map' && (openCrag || foundCrags)) closeSheet(); else if (tab === 'map' && (openRoute || found)) { const o = openRoute; if (o && o.temp && found) { openRoute = null; if (follow) drawRoute(follow.r, false); else shown.clearLayers(); cursor.remove(); renderFound(); } else closeSheet(); } else if (tab !== 'map') go('map'); else return false; return true; },
 };
-night(); initExtras(); drawCrags(); drawVans(); poll(); setInterval(() => { if (!document.hidden) poll(); }, 1000); // con la pantalla apagada graba el servicio: no gastar bateria
+night(); initExtras(); initInfo(); drawCrags(); drawVans(); poll(); setInterval(() => { if (!document.hidden) poll(); }, 1000); // con la pantalla apagada graba el servicio: no gastar bateria
 if (rec.state.meta) pins(recPins, rec.draft.wps);
 const kept = load('follow.json', null);
 if (!kept && rec.state.following) cmd('stopFollow');

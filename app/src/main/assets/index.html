@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.ign.es https://tile.openstreetmap.org https://a.tile.opentopomap.org">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.ign.es https://tile.openstreetmap.org https://a.tile.opentopomap.org https://servicios.idee.es https://s3.amazonaws.com https://upload.wikimedia.org https://thumb.wikimedia.org https://www.refuges.info">
 <title>El Montañero Ripolletense</title>
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="app.css">
@@ -20,6 +20,7 @@
     <button id="bSos" aria-label="Emergencia">SOS</button>
   </div>
   <div id="poiBar" hidden></div>
+  <button id="slg" hidden aria-label="Qué significan los colores de pendiente"><i style="background:#f0c428"></i>30°<i style="background:#e0641e"></i>35°<i style="background:#b3241a"></i>40°<i style="background:#78288c"></i>45°</button>
   <button id="grip" aria-label="Cambiar el tamaño del panel"><i></i></button>
   <section id="sheet" hidden></section>
 </main>
@@ -39,6 +40,7 @@
 <script src="climb.js"></script>
 <script src="sources.js"></script>
 <script src="extras.js"></script>
+<script src="info.js"></script>
 <script src="crag.js"></script>
 <script src="camper.js"></script>
 <script src="trip.js"></script>

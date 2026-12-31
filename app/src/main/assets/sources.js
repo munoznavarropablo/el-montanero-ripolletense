@@ -127,7 +127,7 @@ const Sources = (() => {
       const p = f.properties || {}, q = f.geometry && f.geometry.coordinates, k = HUT[p.type && p.type.id]; if (!k || !fine(q)) return null;
       const i = p.info_comp || {}, yes = x => { const v = i[x] && str(i[x].valeur); return v === 'Oui' ? true : v === 'Non' ? false : null; };
       const has = [['eau', 'agua a menos de 100 m'], ['poele', 'estufa'], ['cheminee', 'chimenea'], ['couvertures', 'mantas']], st = str(p.etat && p.etat.valeur);
-      return { lat: +q[1], lon: +q[0], k, name: str(p.nom), ele: pos(p.coord && p.coord.alt), beds: pos(p.places && p.places.valeur), state: st, open: yes('manque_un_mur') === true,
+      return { id: Number.isInteger(+p.id) ? +p.id : 0, lat: +q[1], lon: +q[0], k, name: str(p.nom), ele: pos(p.coord && p.coord.alt), beds: pos(p.places && p.places.valeur), state: st, open: yes('manque_un_mur') === true,
         yes: has.filter(h => yes(h[0]) === true).map(h => h[1]), no: has.filter(h => yes(h[0]) === false).map(h => h[1]), link: /^https:\/\/www\.refuges\.info\//.test(p.lien || '') ? okUrl(p.lien) : 'https://www.refuges.info/' };
     }).filter(Boolean);
   }
