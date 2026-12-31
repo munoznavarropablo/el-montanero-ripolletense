@@ -504,4 +504,5 @@ go(rec.state.meta ? 'rec' : 'map');
 if (kept && !rec.state.following) { ask('¿Sigues con la ruta?', `Estabas siguiendo «${kept.name}» cuando se cerró la app.`, 'Seguir', () => needGps(() => startFollow(kept))); D.querySelector('[data-x]').onclick = () => { D.close(); N.delete('follow.json'); }; }
 if (N.crash() && !D.open) { ask('La app se cerró por un error', 'Si envías el informe se podrá corregir. No lleva tus rutas ni tu posición.', 'Enviar informe', () => { N.shareText(report()); N.clearCrash(); }); D.querySelector('[data-x]').onclick = () => { D.close(); N.clearCrash(); }; }
 N.ready();
+{ const v = phone().version; if (v && settings.ver !== v) { if (settings.ver || settings.checked) setTimeout(() => toast(`Actualizada a la versión ${v}`), 900); settings.ver = v; keep(); } }
 if (!rec.state.meta && Date.now() - (settings.checked || 0) > 6 * 36e5) setTimeout(() => N.checkUpdate(false), 4000);
