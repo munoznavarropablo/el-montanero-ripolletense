@@ -28,7 +28,7 @@ function drawVans() {
   }
 }
 async function findVans() {
-  if (map.getZoom() < 9) return toast('Acerca más el mapa a la zona que te interesa');
+  if (!zoomIn(9)) return;
   toast('Buscando sitios para la furgo…'); const m = map.getCenter(), c = [m.lat, m.lng];
   let l; try { l = vansFromOsm(await overpass(vanQuery(box().join()))); } catch { return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.'); }
   if (!idleMap()) return;

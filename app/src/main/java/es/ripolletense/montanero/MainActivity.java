@@ -69,7 +69,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             "https://api.open-meteo.com/v1/", "https://nominatim.openstreetmap.org/search?",
             "https://nco.ign.es/server/rest/services/", "https://api.camptocamp.org/", "https://www.refuges.info/api/"};
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3;
-    static final String UA = "ElMontaneroRipolletense/1.15 (Android; app personal de senderismo)";
+    static final String UA = "ElMontaneroRipolletense/1.16 (Android; app personal de senderismo)";
     static final String CRASH = "crash.txt", NAME = "[A-Za-z0-9_-]+\\.(json|jpg)";
     static final long TILE_LIFE = 30L * 24 * 3600 * 1000;
 
@@ -757,12 +757,19 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
 
         @JavascriptInterface public boolean shareClimbs(String name, String json) { return share(name, ".json", "application/json", json); }
 
-        private boolean share(String name, String ext, String type, String text) {
+        /** Imagen JPEG en base64. */
+        @JavascriptInterface public boolean sharePicture(String name, String b64) {
+            try { return share(name, ".jpg", "image/jpeg", java.util.Base64.getDecoder().decode(b64)); } catch (Exception e) { return false; }
+        }
+
+        private boolean share(String name, String ext, String type, String text) { return share(name, ext, type, text.getBytes(StandardCharsets.UTF_8)); }
+
+        private boolean share(String name, String ext, String type, byte[] bytes) {
             try {
                 String n = name.replaceAll("[^\\p{L}\\p{N} ._-]", "").trim();
                 if (n.isEmpty() || n.startsWith(".")) n = "ruta";
                 n += ext;
-                TrackService.write(new File(Files.dir(MainActivity.this), n), text);
+                try (java.io.FileOutputStream f = new java.io.FileOutputStream(new File(Files.dir(MainActivity.this), n))) { f.write(bytes); }
                 Uri u = Files.uri(n);
                 Intent i = new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

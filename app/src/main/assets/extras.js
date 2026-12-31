@@ -115,7 +115,7 @@ async function findPlace(q) {
   let l; const mySeq = dseq; try { l = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=es&q=${encodeURIComponent(q)}`); } catch { return toast('No se ha podido buscar. Comprueba la conexión.'); }
   if (!D.open || dseq !== mySeq) return;
   if (!l.length) return toast('No encuentro ese lugar');
-  const goto = p => { D.close(); setChase(false); if (tab !== 'map') go('map'); map.setView([+p.lat, +p.lon], p.type === 'city' ? 12 : 14, { animate: false }); };
+  const goto = p => { const n = (p.name || q).slice(0, 40); settings.seen = [{ name: n, lat: +p.lat, lon: +p.lon, type: p.type }].concat((settings.seen || []).filter(x => x.name !== n)).slice(0, 5); keep(); D.close(); setChase(false); if (tab !== 'map') go('map'); map.setView([+p.lat, +p.lon], p.type === 'city' ? 12 : 14, { animate: false }); };
   if (l.length === 1) return goto(l[0]);
   dlg(`<h2>¿Cuál buscas?</h2>${l.map((p, i) => `<button class="wp" data-n="${i}"><span><b>${esc(p.name || p.display_name.split(',')[0])}</b><br><span class="small mut">${esc(p.display_name.split(',').slice(1).join(','))}</span></span></button>`).join('')}<p class="small mut">Datos © colaboradores de OpenStreetMap</p><div class="row"><button class="b" data-x>Cancelar</button></div>`);
   D.querySelectorAll('[data-n]').forEach(b => b.onclick = () => goto(l[b.dataset.n]));
@@ -132,17 +132,21 @@ function poiBar() { // que es cada icono, y para quitar los que no interesan
   b.querySelector('.x').onclick = () => { poi.remove(); poi = null; poiBar(); };
 }
 const HUTSTATE = { 'Fermé': 'Cerrado', 'Fermée': 'Cerrada', 'Détruit': 'Destruido', 'Détruite': 'Destruida', 'Clé à récupérer': 'Hay que recoger la llave', 'Clef à récupérer': 'Hay que recoger la llave' };
-async function findPoi() {
-  if (map.getZoom() < 12) return toast('Acerca más el mapa a la zona que te interesa');
-  toast('Buscando fuentes, refugios y miradores…'); const b = box();
-  const r = await Sources.gather([overpass(`[out:json][timeout:30];(${POI.map(p => `nwr["${p[0]}"="${p[1]}"]${p[1] === 'parking' ? '["access"!~"private|customers"]' : ''}(${b.join()});`).join('')});out center tags 800;`), get(Sources.huts(b)).then(Sources.hutItems)], 30000);
-  if (r.every(x => x && !x.ok)) return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
-  const [o, h] = r.map(x => x ? x.v : []), l = [];
+function joinPoi(o, h) {
+  const l = [];
   for (const x of o) { const t = x.tags || {}, k = POI.find(p => t[p[0]] === p[1]), lat = x.lat ?? x.center?.lat, lon = x.lon ?? x.center?.lon; if (k && lat != null) l.push({ lat, lon, t, what: k[2], k: k[3], name: t.name || '' }); }
   for (const x of h) { // el mismo refugio en las dos fuentes sale una vez, con los datos de ambas
     const same = l.find(p => !p.h && p.k === x.k[1] && Geo.dist([p.lat, p.lon], [x.lat, x.lon]) < (p.k === 'F' ? 30 : 100));
     if (same) { same.h = x; same.name = same.name || x.name; } else l.push({ lat: x.lat, lon: x.lon, t: {}, h: x, what: x.k[0], k: x.k[1], name: x.name });
   }
+  return l;
+}
+async function findPoi() {
+  if (!zoomIn(12)) return;
+  toast('Buscando fuentes, refugios y miradores…'); const b = box();
+  const r = await Sources.gather([overpass(`[out:json][timeout:30];(${POI.map(p => `nwr["${p[0]}"="${p[1]}"]${p[1] === 'parking' ? '["access"!~"private|customers"]' : ''}(${b.join()});`).join('')});out center tags 800;`), get(Sources.huts(b)).then(Sources.hutItems)], 30000);
+  if (r.every(x => x && !x.ok)) return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
+  const l = joinPoi(...r.map(x => x ? x.v : []));
   if (poi) poi.remove(); poi = L.layerGroup().addTo(map); poi.kinds = {};
   for (const p of l) {
     const g = poi.kinds[p.k] || (poi.kinds[p.k] = L.layerGroup().addTo(poi)), pic = PIC[p.k];
@@ -152,6 +156,52 @@ async function findPoi() {
   const n = l.length, bad = ['OpenStreetMap', 'Refuges.info'].filter((_, i) => !r[i] || !r[i].ok);
   toast((n ? `${num(n)} puntos en el mapa. Toca uno para ver qué es.` : 'No hay puntos registrados en esta zona') + (bad.length ? ` ${bad[0]} no responde: puede faltar información.` : ''));
 }
+// Agua, refugios y demas a lo largo de una ruta, con el kilometro en que tocan
+async function alongRoute(r) {
+  const cum = Geo.cumulative(r.pts); let tol = 15, s = Geo.simplify(r.pts, tol); while (s.length > 90 && tol < 400) s = Geo.simplify(r.pts, tol *= 1.6);
+  if (s.length > 200) return toast('Esta ruta es demasiado larga para buscar en todo el recorrido');
+  toast('Buscando en el recorrido…'); const line = s.map(p => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join(), la = r.pts.map(p => p[0]), lo = r.pts.map(p => p[1]), lim = f => [f(la), f(lo)], lowest = v => v.reduce((a, b) => Math.min(a, b)), top = v => v.reduce((a, b) => Math.max(a, b)), [a, b] = lim(lowest), [c, d] = lim(top), mySeq = dseq;
+  const q = await Sources.gather([overpass(`[out:json][timeout:40];(${POI.filter(p => p[1] !== 'parking').map(p => `nwr["${p[0]}"="${p[1]}"](around:${Math.round(250 + tol)},${line});`).join('')});out center tags 300;`), get(Sources.huts([a - .004, b - .004, c + .004, d + .004])).then(Sources.hutItems)], 40000);
+  if (q.every(x => x && !x.ok)) return toast('No se ha podido buscar. Comprueba la conexión y prueba otra vez.');
+  if (openRoute !== r || tab !== 'map' || D.open || dseq !== mySeq) return;
+  const l = joinPoi(...q.map(x => x ? x.v : [])).map(p => ({ ...p, ...Geo.locate(r.pts, cum, [p.lat, p.lon]) })).filter(p => p.d < (p.k === 'R' ? 300 : 150)).sort((x, y) => x.at - y.at).slice(0, 80);
+  const bad = ['OpenStreetMap', 'Refuges.info'].filter((_, i) => !q[i] || !q[i].ok), keep = l.filter(p => 'FR!'.includes(p.k)), fresh2 = () => keep.filter(p => !(r.wps || []).some(w => Geo.dist([w.lat, w.lon], [p.lat, p.lon]) < 15));
+  dlg(`<div class="head"><div><h2>En el recorrido</h2><span class="small mut">${l.length ? 'Por orden, desde el inicio' : 'No hay nada registrado a menos de 150 m'}</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div>${bad.length ? `<p class="rule">${bad[0]} no responde: puede faltar información.</p>` : ''}
+    ${l.map((p, i) => `<button class="item" data-i="${i}"><span class="poi p${p.k === '!' ? 'X' : p.k}">${PIC[p.k][1]}</span><div><strong>${esc(p.name || p.what)}</strong><span class="small mut">${esc([p.name && p.what, p.d > 25 && `a ${num(p.d)} m del camino`].filter(Boolean).join(', '))}</span></div><em>km ${num(p.at / 1000, 1)}</em></button>`).join('')}
+    ${l.length ? '<p class="small mut">Una fuente puede estar seca. Datos © colaboradores de OpenStreetMap y Refuges.info (CC BY-SA 2.0).</p>' : '<p>Lleva el agua de casa: que no conste no quiere decir que no la haya, pero no cuentes con ella.</p>'}
+    ${fresh2().length ? '<div class="row"><button class="b go" id="pk">Guardar en la ruta</button></div><p class="small mut">El agua, los refugios y los pasos delicados quedarán marcados en el mapa, también sin cobertura.</p>' : ''}`);
+  D.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { const p = l[x.dataset.i]; showPoi(p); });
+  if ($('#pk')) $('#pk').onclick = () => { r.wps = (r.wps || []).concat(fresh2().map(p => ({ lat: p.lat, lon: p.lon, ele: p.h && p.h.ele || null, name: (p.name ? `${p.what}: ${p.name}` : p.what).slice(0, 80) }))); if (!r.temp && !putRoute(r)) return; D.close(); renderRoute(); drawRoute(r, false); toast(r.temp ? 'Añadidos. Guarda la ruta para conservarlos' : 'Guardados en la ruta'); };
+}
+
+// Cartel de la ruta para compartir: sin mapa de fondo, solo el dibujo del recorrido, el perfil y los datos
+async function routeCard(r) {
+  toast('Preparando la imagen…'); const W = 1080, H = 1350, c = document.createElement('canvas'), g = c.getContext('2d'), s = r.stats, ink = '#211d1a'; c.width = W; c.height = H;
+  const pic = f => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = f; });
+  let logo, paper; try { [logo, paper] = await Promise.all([pic('logo.webp'), pic('papel.png'), document.fonts.load('80px Rancho'), document.fonts.load('600 70px BC'), document.fonts.load('500 30px Barlow')]); } catch { return toast('No se ha podido crear la imagen'); }
+  if (openRoute !== r) return;
+  g.fillStyle = '#f4e4c1'; g.fillRect(0, 0, W, H); g.fillStyle = g.createPattern(paper, 'repeat'); g.fillRect(0, 0, W, H);
+  g.fillStyle = ink; g.fillRect(0, 0, W, 250); const lh = 226; g.drawImage(logo, W - 60 - lh * logo.width / logo.height, 12, lh * logo.width / logo.height, lh);
+  g.textBaseline = 'alphabetic'; g.fillStyle = '#fcf0d2'; const maxW = W - 150 - lh * logo.width / logo.height;
+  const wrap = z => { g.font = `${z}px Rancho`; const o = ['']; for (const w of r.name.split(/\s+/)) { const t = (o[o.length - 1] + ' ' + w).trim(); if (g.measureText(t).width > maxW && o[o.length - 1]) o.push(w); else o[o.length - 1] = t; } return o; };
+  let z = 78, t = wrap(z); while (z > 40 && (t.length > 2 || t.some(x => g.measureText(x).width > maxW))) t = wrap(z -= 4);
+  t = t.slice(0, 3); t.forEach((x, i) => g.fillText(x, 60, 125 + z * .3 - (t.length - 1) * z * .5 + i * z)); g.fillStyle = '#d9643e'; g.fillRect(0, 250, W, 8);
+  // recorrido
+  const p = Geo.simplify(r.pts, 8), k = Math.cos(p[0][0] * Math.PI / 180), xs = p.map(q => q[1] * k), ys = p.map(q => -q[0]), mm = v => [v.reduce((a, b) => Math.min(a, b)), v.reduce((a, b) => Math.max(a, b))], [x0, x1] = mm(xs), [y0, y1] = mm(ys), el = s.max != null, bw = 860, bh = el ? 480 : 700, q = Math.min(bw / (x1 - x0 || 1e-6), bh / (y1 - y0 || 1e-6)), ox = W / 2 - (x0 + x1) / 2 * q, oy = 310 + bh / 2 - (y0 + y1) / 2 * q;
+  const path = () => { g.beginPath(); p.forEach((a, i) => g[i && a[4] === p[i - 1][4] ? 'lineTo' : 'moveTo'](xs[i] * q + ox, ys[i] * q + oy)); g.stroke(); }; g.lineJoin = g.lineCap = 'round';
+  g.strokeStyle = ink; g.lineWidth = 22; path(); g.strokeStyle = '#e9a52b'; g.lineWidth = 12; path();
+  const dot = (i, f) => { g.beginPath(); g.arc(xs[i] * q + ox, ys[i] * q + oy, 17, 0, 7); g.fillStyle = f; g.fill(); g.strokeStyle = ink; g.lineWidth = 6; g.stroke(); }; dot(p.length - 1, '#b3241a'); dot(0, '#7f8240');
+  // perfil
+  if (el) { const cum = Geo.cumulative(r.pts), e = Geo.smooth(r.pts), tot = cum[cum.length - 1] || 1, lo = s.min, hi = Math.max(s.max, lo + 60), px = i => 60 + cum[i] / tot * (W - 120), py = v => 1010 - (v - lo) / (hi - lo) * 140; g.beginPath(); g.moveTo(60, 1040); let last = 60; const st = Math.max(1, Math.floor(cum.length / 700)); for (let i = 0; i < cum.length; i += st) if (e[i] != null) { last = px(i); g.lineTo(last, py(e[i])); } g.lineTo(last, 1040); g.closePath(); g.fillStyle = '#b3241a'; g.fill(); g.strokeStyle = ink; g.lineWidth = 7; g.stroke(); }
+  // datos
+  const cells = [[km(s.dist), 'km', 'Distancia'], el && ['+' + num(s.up), 'm', 'Subida'], el && [num(s.max), 'm', 'Altitud máxima'], [hm(s.time || Geo.estimate(s)), '', s.time ? 'Tiempo' : 'Tiempo estimado']].filter(Boolean), cw = (W - 120) / cells.length;
+  cells.forEach(([v, u, n], i) => { const x = 60 + i * cw; let f = 74; const wd = () => { g.font = `600 ${f}px BC`; const a = g.measureText(v).width; g.font = `500 ${f * .5}px BC`; return a + (u ? g.measureText(u).width + 8 : 0); }; while (f > 34 && wd() > cw - 18) f -= 3; g.fillStyle = ink; g.font = `600 ${f}px BC`; g.fillText(v, x, 1150); const a = g.measureText(v).width; g.font = `500 ${f * .5}px BC`; g.fillText(u, x + a + 8, 1150); g.font = '500 29px Barlow'; g.fillStyle = '#665442'; g.fillText(n, x, 1192); });
+  g.fillStyle = ink; g.fillRect(0, 1240, W, 110); g.fillStyle = '#f0ae35'; g.font = '44px Rancho'; g.fillText('El Montañero Ripolletense', 60, 1310); g.fillStyle = '#d9c59c'; g.font = '500 30px Barlow'; g.textAlign = 'right'; g.fillText(isDone(r) ? `${r.act}, ${day(r.date)}` : r.act, W - 60, 1307);
+  const u = c.toDataURL('image/jpeg', .9); if (openRoute !== r || D.open) return;
+  dlg(`<h2>Imagen para compartir</h2><img src="${u}" alt="Cartel de ${esc(r.name)}"><p class="small mut">Lleva el dibujo del recorrido, no el mapa ni la posición exacta.</p><div class="row"><button class="b" data-x>Cerrar</button><button class="b go" id="csh">Compartir</button></div>`);
+  $('#csh').onclick = () => { if (!N.sharePicture(r.name, u.slice(u.indexOf(',') + 1))) toast('No se ha podido compartir la imagen'); };
+}
+
 function showPoi(p) {
   const { t, h } = p, ele = parseFloat(t.ele) || h && h.ele, tel = t.phone || t['contact:phone'], cap = s => s[0].toUpperCase() + s.slice(1);
   dlg(`<h2>${esc(p.name || p.what)}</h2><p class="mut">${esc([p.what, ele && `${num(ele)} m`].filter(Boolean).join(', '))}</p>${h && h.state ? `<p class="rule bad"><b>${esc(HUTSTATE[h.state] || h.state)}</b></p>` : ''}${t.drinking_water === 'no' ? '<p><b>Agua no potable</b></p>' : p.k === 'F' ? '<p>Puede estar seca o sin control sanitario. No cuentes solo con ella.</p>' : ''}
@@ -181,13 +231,14 @@ function sosBox() { if (!$("#sosbox")) return; // se pone al dia sola mientras e
   if (!on) $('#sgps').onclick = () => { if (perm) return N.openSettings('gps'); afterPerm = sos; N.askLocation(); };
 }
 function explore() {
-  dlg(`<div class="head"><h2 style="flex:1">Buscar</h2><button class="x" data-x aria-label="Cerrar">${X}</button></div><form id="fp" class="row"><input type="search" id="pq" placeholder="Pueblo, cima, refugio…" aria-label="Lugar"><button class="b go" style="flex:0 0 76px">Ir</button></form>
+  dlg(`<div class="head"><h2 style="flex:1">Buscar</h2><button class="x" data-x aria-label="Cerrar">${X}</button></div><form id="fp" class="row"><input type="search" id="pq" placeholder="Pueblo, cima, refugio…" aria-label="Lugar"><button class="b go" style="flex:0 0 76px">Ir</button></form>${(settings.seen || []).length ? `<div class="chips">${settings.seen.map((s, i) => `<button data-z="${i}">${esc(s.name)}</button>`).join('')}</div>` : ''}
     <h2 style="font-size:21px;margin-top:20px">En la zona del mapa</h2><button class="pick" id="fTrail"><b>Senderos y rutas</b><span>Senderos oficiales, montaña, BTT, ferratas y nieve</span></button>
     <button class="pick" id="fClimb"><b>Escalada y boulder</b><span>Sectores con sus vías y bloques</span></button>
     <button class="pick" id="fVan"><b>Furgo y camper</b><span>Áreas, campings, parkings, agua y vaciado</span></button>
     <button class="pick" id="fPoi"><b>Fuentes, refugios y miradores</b><span>También cimas y aparcamientos</span></button>
     <button class="pick" id="fPlan"><b>Crear una ruta</b><span>Toca el mapa y se traza por los caminos</span></button>
 `);
+  D.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const s = settings.seen[b.dataset.z]; D.close(); setChase(false); if (tab !== 'map') go('map'); map.setView([s.lat, s.lon], s.type === 'city' ? 12 : 14, { animate: false }); });
   $('#fp').onsubmit = e => { e.preventDefault(); findPlace($('#pq').value.trim()); };
   for (const [i, f] of [['fTrail', findTrails], ['fClimb', findCrags], ['fVan', findVans], ['fPoi', findPoi], ['fPlan', startPlan]]) $('#' + i).onclick = () => { D.close(); if (i === 'fPoi') f(); else leavePlan(f); };
 }

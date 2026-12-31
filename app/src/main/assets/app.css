@@ -209,3 +209,5 @@ dialog>.head~.row:last-child{position:static;margin:12px 0 0;padding:0;backgroun
 h2+.lg{margin-top:9px}
 @media (max-width:350px){.nums.live b{font-size:27px}.nums.live b small{font-size:13px}}
 @media (max-height:660px) and (orientation:portrait){#sheet:not(.tall){max-height:57%}}
+.todo{font-weight:600;color:#7d150d;background:var(--soft);border-radius:6px;padding:1px 7px;margin-right:3px}.night .todo{color:#f7c9b8}
+dialog .item .poi{flex:none}dialog .item em{margin:0;white-space:nowrap}
