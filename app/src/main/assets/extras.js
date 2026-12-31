@@ -235,11 +235,13 @@ function explore() {
   dlg(`<div class="head"><h2 style="flex:1">Buscar</h2><button class="x" data-x aria-label="Cerrar">${X}</button></div><form id="fp" class="row"><input type="search" id="pq" placeholder="Pueblo, cima, refugio…" aria-label="Lugar"><button class="b go" style="flex:0 0 76px">Ir</button></form>${(settings.seen || []).length ? `<div class="chips">${settings.seen.map((s, i) => `<button data-z="${i}">${esc(s.name)}</button>`).join('')}</div>` : ''}
     <h2 style="font-size:21px;margin-top:20px">En la zona del mapa</h2><button class="pick" id="fTrail"><b>Senderos y rutas</b><span>Senderos oficiales, montaña, BTT, ferratas y nieve</span></button>
     <button class="pick" id="fClimb"><b>Escalada y boulder</b><span>Sectores con sus vías y bloques</span></button>
+    <button class="pick" id="fFer"><b>Vías ferratas</b><span>${num(allF().length)} en la app, con su grado y el tiempo</span></button>
     <button class="pick" id="fVan"><b>Furgo y camper</b><span>Áreas, campings, parkings, agua y vaciado</span></button>
     <button class="pick" id="fPoi"><b>Fuentes, refugios y miradores</b><span>También cimas y aparcamientos</span></button>
     <button class="pick" id="fPlan"><b>Crear una ruta</b><span>Toca el mapa y se traza por los caminos</span></button>
 `);
   D.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const s = settings.seen[b.dataset.z]; D.close(); setChase(false); if (tab !== 'map') go('map'); map.setView([s.lat, s.lon], s.type === 'city' ? 12 : 14, { animate: false }); });
+  $('#fFer').onclick = listFerratas;
   $('#fp').onsubmit = e => { e.preventDefault(); findPlace($('#pq').value.trim()); };
   for (const [i, f] of [['fTrail', findTrails], ['fClimb', findCrags], ['fVan', findVans], ['fPoi', findPoi], ['fPlan', startPlan]]) $('#' + i).onclick = () => { D.close(); if (i === 'fPoi') f(); else leavePlan(f); };
 }

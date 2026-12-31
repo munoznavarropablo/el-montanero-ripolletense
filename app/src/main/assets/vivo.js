@@ -3,7 +3,7 @@
 // El mundo se parte en celdas (teselas de zoom 11, unos 14 km). Cada una se pide una vez, se guarda en el movil y sirve tambien sin cobertura.
 const CZ = 11, CELL_LIFE = 45 * 864e5, CELL_MAX = 90;
 const LIVE = { // orden: el que manda cuando dos se pisan
-  C: ['Cimas', '#6b6a37', '<path d="m3 19 7-12 4 6 2-3 5 9z"/>'], R: ['Refugios', '#8a4b14', '<path d="M4 12.5 12 5l8 7.5M6.5 11v8h11v-8M10.5 19v-5h3v5"/>'], E: ['Escalada', '#211d1a', '<path d="M6 20V9l5-5 7 4v12M11 20v-6"/>'],
+  X: ['Ferratas', '#b3241a', '<path d="M8 3v18M16 3v18M8 7h8M8 12h8M8 17h8"/>'], C: ['Cimas', '#6b6a37', '<path d="m3 19 7-12 4 6 2-3 5 9z"/>'], R: ['Refugios', '#8a4b14', '<path d="M4 12.5 12 5l8 7.5M6.5 11v8h11v-8M10.5 19v-5h3v5"/>'], E: ['Escalada', '#211d1a', '<path d="M6 20V9l5-5 7 4v12M11 20v-6"/>'],
   L: ['Lagos y cascadas', '#1c638f', '<path d="M3 9q3-3 6 0t6 0 6 0M3 15q3-3 6 0t6 0 6 0"/>'], O: ['Collados', '#8d7443', '<path d="M3 7q9 14 18 0"/>'], M: ['Miradores', '#37528c', '<path d="M3 12q9-11 18 0-9 11-18 0z"/><circle cx="12" cy="12" r="2.5"/>'],
   V: ['Cuevas', '#4a3a2e', '<path d="M4 19V13a8 8 0 0 1 16 0v6M9 19v-4a3 3 0 0 1 6 0v4"/>'], F: ['Fuentes', '#1c638f', '<path d="M12 4q6 7 6 10.5a6 6 0 0 1-12 0Q6 11 12 4z"/>'], H: ['Castillos y ermitas', '#7a2f4f', '<path d="M5 20V8h3v2h2.5V8h3v2H16V8h3v12zM10.5 20v-4h3v4"/>'],
 };
@@ -56,12 +56,14 @@ async function feed() {
 
 // ---- Dibujo ----
 const livePins = L.layerGroup().addTo(map), liveLines = L.layerGroup().addTo(map), liveMk = new Map(); let lineKey = '';
-const rankOf = p => ({ C: 5000 + (p.ele || 0), R: p.what === 'Cobijo' ? 3500 : 7400, E: 5600, L: 5300, O: 4300 + (p.ele || 0) / 3, M: 4200, V: 4000, F: 3600, H: 4600 })[p.k] + (p.name ? 600 : -1500) + (p.wiki ? 500 : 0) + (climbed(p) ? 900 : 0);
+const rankOf = p => ({ X: 9000, C: 5000 + (p.ele || 0), R: p.what === 'Cobijo' ? 3500 : 7400, E: 5600, L: 5300, O: 4300 + (p.ele || 0) / 3, M: 4200, V: 4000, F: 3600, H: 4600 })[p.k] + (p.name ? 600 : -1500) + (p.wiki ? 500 : 0) + (climbed(p) ? 900 : 0);
+const zoomLive = f => { const m = liveMk.get(placeF(f).id); if (m) { livePins.removeLayer(m); liveMk.delete(placeF(f).id); } paintLive(); }; // al cambiar algo suyo, se vuelve a pintar
 const lonely = () => !plan && !(found && !openRoute) && !vanOn && !foundCrags; // en una lista de busqueda sobran los demas
 function paintLive() {
   const z = map.getZoom(), B = map.getBounds(), b = box(), ks = z >= 11 ? cellKeys(b, 24) : [], cs = ks.map(readCell).filter(Boolean), want = new Map();
-  if (cs.length && !poi && lonely()) {
-    const l = cs.flatMap(c => c.p || []).filter(p => liveOn(p.k) && (p.name || z >= 14) && (z >= 13 || 'CREL'.includes(p.k)) && (z >= 14 || p.k !== 'F') && B.contains([p.lat, p.lon])).map(p => [rankOf(p), p]).sort((a, z) => z[0] - a[0]), used = [], near = z >= 13;
+  const fs = z >= 9 && !poi && lonely() && liveOn('X') ? allF().filter(f => B.contains(f.a)).map(placeF) : [];
+  if ((cs.length || fs.length) && !poi && lonely()) {
+    const l = cs.flatMap(c => c.p || []).filter(p => !(p.k === 'E' && FerData.isName(p.name))).concat(fs).filter(p => liveOn(p.k) && (p.name || z >= 14) && (z >= 13 || 'XCREL'.includes(p.k)) && (z >= 14 || p.k !== 'F') && B.contains([p.lat, p.lon])).map(p => [rankOf(p), p]).sort((a, z) => z[0] - a[0]), used = [], near = z >= 13;
     for (const [, p] of l) { // el mas importante se queda el sitio
       const q = map.latLngToContainerPoint([p.lat, p.lon]), w = near && p.name ? 46 : 18, h = near && p.name ? 25 : 18; if (used.some(u => Math.abs(u.x - q.x) < (u.w + w) * .8 && Math.abs(u.y - q.y) < u.h + h - 8)) continue;
       used.push({ x: q.x, y: q.y, w, h }); want.set(p.id, p); if (want.size >= 70) break;
@@ -69,7 +71,7 @@ function paintLive() {
   }
   for (const [id, m] of liveMk) if (!want.has(id)) { livePins.removeLayer(m); liveMk.delete(id); }
   for (const [id, p] of want) if (!liveMk.has(id)) {
-    const m = L.marker([p.lat, p.lon], { title: p.name || p.what, zIndexOffset: -500, icon: L.divIcon({ className: 'lv', html: `<div class="lvi${climbed(p) ? ' top' : ''}" style="background:${LIVE[p.k][1]}"><svg viewBox="0 0 24 24">${LIVE[p.k][2]}</svg></div>${p.name ? `<span class="lb">${esc(p.name)}${p.k === 'C' && p.ele ? `<small>${num(p.ele)} m</small>` : ''}</span>` : ''}`, iconSize: [28, 28] }) }).on('click', () => plan ? planTap({ latlng: { lat: p.lat, lng: p.lon } }) : showPlace(p));
+    const m = L.marker([p.lat, p.lon], { title: p.name || p.what, zIndexOffset: -500, icon: L.divIcon({ className: 'lv', html: `<div class="lvi${climbed(p) || (p.k === 'X' && doneF(p.f)) ? ' top' : ''}${p.k === 'X' && shutF(p.f) ? ' shut' : ''}" style="background:${LIVE[p.k][1]}"><svg viewBox="0 0 24 24">${LIVE[p.k][2]}</svg></div>${p.name ? `<span class="lb">${esc(p.name)}${p.k === 'C' && p.ele ? `<small>${num(p.ele)} m</small>` : p.k === 'X' && kOf(p.f) ? `<small>${kName(kOf(p.f))}</small>` : ''}</span>` : ''}`, iconSize: [28, 28] }) }).on('click', () => plan ? planTap({ latlng: { lat: p.lat, lng: p.lon } }) : showPlace(p));
     livePins.addLayer(m); liveMk.set(id, m);
   }
   // rutas: solo si no hay otra dibujada, para que se vea cual es cual
@@ -99,6 +101,7 @@ function showPlace(p) {
 }
 const renderPlace = () => placeCard(openPlace, false);
 function placeCard(p, dialog) {
+  if (p.k === 'X') return ferrataCard(p, dialog);
   const me = pos && Geo.dist([pos.lat, pos.lon], [p.lat, p.lon]), h = p.h, done = climbed(p), rs = nearRoutes([p.lat - .02, p.lon - .03, p.lat + .02, p.lon + .03], cellKeys([p.lat - .02, p.lon - .03, p.lat + .02, p.lon + .03]).map(readCell).filter(Boolean)).map(r => ({ r, d: offLine(r.geo, [p.lat, p.lon]) })).filter(x => x.d < 500).sort((a, b) => a.d - b.d).slice(0, 5);
   const html = `<div class="head"><div class="plh"><i class="lvi" style="background:${LIVE[p.k][1]}"><svg viewBox="0 0 24 24">${LIVE[p.k][2]}</svg></i><div><h2>${esc(p.name || p.what)}</h2><span class="small mut">${esc([p.what, p.ele != null && `${num(p.ele)} m`, me > 30 && `a ${me < 1000 ? `${num(me)} m` : `${num(me / 1000, 1)} km`} de ti`].filter(Boolean).join(', '))}</span></div></div><button class="x" id="close" ${dialog ? 'data-x ' : ''}aria-label="Cerrar">${X}</button></div>
     ${h && h.state ? `<p class="rule bad"><b>${esc(HUTSTATE[h.state] || h.state)}</b></p>` : ''}<div id="pst" class="pst"></div><div id="pwk"></div>

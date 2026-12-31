@@ -43,7 +43,7 @@ function restore(n) {
   const c = rd('crags.json', []), v = rd('vans.json', []);
   ask('¿Restaurar esta copia?', `Trae ${n} archivos, con ${c.length} ${c.length === 1 ? 'sector' : 'sectores'} y ${v.length} ${v.length === 1 ? 'sitio' : 'sitios'}. Lo que coincida con lo que ya tienes se sustituye; lo demás no se toca.`, 'Restaurar', () => {
     const join = (a, b) => a.filter(x => !b.some(y => y.id === x.id)).concat(b), k = rd('kit.json', null);
-    if (!save('crags.json', join(crags, c)) || !save('vans.json', join(vans, v)) || !save('cimas.json', join(cimas, rd('cimas.json', [])))) return N.dropRestore();
+    if (!save('crags.json', join(crags, c)) || !save('vans.json', join(vans, v)) || !save('cimas.json', join(cimas, rd('cimas.json', []))) || !save('misferratas.json', join(ferr, rd('misferratas.json', [])))) return N.dropRestore();
     if (k) save('kit.json', k);
     const bad = N.applyRestore(); if (bad) return toast(`No se han podido recuperar ${bad} archivos`);
     location.reload();
