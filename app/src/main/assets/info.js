@@ -63,10 +63,10 @@ const heading = (a, b) => DIRS[Math.round((Math.atan2((b[1] - a[1]) * Math.cos(a
 async function spot(lat, lon) {
   if (plan || D.open || topoOpen) return; spotAt = Date.now(); const q = [+lat.toFixed(5), +lon.toFixed(5)], me = pos && Geo.dist([pos.lat, pos.lon], q);
   dlg(`<div class="head"><div><h2 id="sn">Este punto</h2><span class="small mut" id="sp">Buscando qué hay aquí…</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div><p class="coord" style="font-size:25px">${q[0].toFixed(5)}, ${q[1].toFixed(5)}</p>${me > 30 ? `<p>A ${me < 1000 ? `${num(me)} m` : `${num(me / 1000, 1)} km`} de ti en línea recta, hacia el ${heading([pos.lat, pos.lon], q)}.</p>` : ''}
-    <div class="tiles">${tile('ptgo', 'Cómo llegar', 'Con tu app de mapas')}${tile('ptrt', 'Ruta hasta aquí', pos ? 'Desde donde estás' : 'Elige tú la salida')}${tile('ptph', 'Fotos', 'De los alrededores')}${tile('ptsh', 'Compartir', 'Enviar este punto')}</div>`);
+    <div class="tiles">${tile('ptgo', 'Cómo llegar', 'Con tu app de mapas')}${tile('ptrt', 'Ruta hasta aquí', pos ? 'Desde donde estás' : 'Elige tú la salida')}${tile('ptpa', 'Rutas por aquí', 'Las que pasan por este punto')}${tile('ptph', 'Fotos', 'De los alrededores')}${tile('ptsh', 'Compartir', 'Enviar este punto')}</div>`);
   const on = bindIn(D), seq = dseq; on('ptgo', () => { D.close(); N.openUri(`geo:${q[0]},${q[1]}?q=${q[0]},${q[1]}`); }); on('ptph', () => photos('Fotos de los alrededores', [q], 2500));
   on('ptsh', () => N.shareText(`${q[0].toFixed(5)}, ${q[1].toFixed(5)}\nhttps://www.openstreetmap.org/?mlat=${q[0].toFixed(5)}&mlon=${q[1].toFixed(5)}#map=16/${q[0].toFixed(5)}/${q[1].toFixed(5)}`));
-  on('ptrt', () => { D.close(); leavePlan(() => routeTo(q)); });
+  on('ptpa', () => { D.close(); passing(q); }); on('ptrt', () => { D.close(); leavePlan(() => routeTo(q)); });
   const [e, n] = await Promise.allSettled([get(`https://api.open-meteo.com/v1/elevation?latitude=${q[0]}&longitude=${q[1]}`), get(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${q[0]}&lon=${q[1]}&zoom=16&accept-language=es`)]);
   if (!D.open || dseq !== seq || !$('#sp')) return;
   const h = e.value && e.value.elevation && e.value.elevation[0], a = n.value && !n.value.error && n.value; if (a && a.name) $('#sn').textContent = a.name;

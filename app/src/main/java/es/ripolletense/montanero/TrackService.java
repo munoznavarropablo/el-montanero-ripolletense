@@ -66,6 +66,14 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
     private long wokeAt;
     private TextToSpeech tts;
     private double[] route = new double[0];
+    private double[][] cues = new double[0][];
+    private String[] cueText = new String[0];
+    private int cue;
+    private double[] saidAt;
+    private long stillSince, fastSince;
+    private boolean stillSaid, fastSaid, onFoot;
+    private Location pausedAt, stillRef;
+    private boolean pauseSaid;
 
     static void clear(Context c) {
         synchronized (points) { points.clear(); }
@@ -134,18 +142,20 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
                 if (a.equals("rec") || (new File(getFilesDir(), META).exists() && prefs().getBoolean("rec", true))) {
                     if (!recording) { restore(this); resumeFromPoints(); }
                     recording = true;
+                    onFoot = footAct();
+                    stillSince = 0; stillSaid = false; fastSince = 0; fastSaid = false;
                     prefs().edit().putBoolean("rec", true).apply();
                     getSystemService(NotificationManager.class).cancel(4);
                     paused = a.equals("restore") && prefs().getBoolean("paused", false);
                 }
                 if (a.equals("restore")) loadRoute();
                 break;
-            case "pause": paused = true; last = null; break;
-            case "resume": paused = false; last = null; seg++; break;
-            case "stopRec": recording = false; paused = false; prefs().edit().putBoolean("rec", false).apply(); break;
+            case "pause": paused = true; last = null; pausedAt = null; pauseSaid = false; getSystemService(NotificationManager.class).cancel(6); break;
+            case "resume": paused = false; last = null; seg++; stillSince = 0; stillSaid = false; getSystemService(NotificationManager.class).cancel(6); break;
+            case "stopRec": getSystemService(NotificationManager.class).cancel(6); recording = false; paused = false; prefs().edit().putBoolean("rec", false).apply(); break;
             case "follow": loadRoute(); break;
             case "stopFollow":
-                following = false; deviation = -1; route = new double[0];
+                following = false; deviation = -1; route = new double[0]; cues = new double[0][];
                 new File(getFilesDir(), FOLLOW).delete();
                 getSystemService(NotificationManager.class).cancel(2);
                 break;
@@ -198,8 +208,77 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             route = new double[a.length()];
             for (int i = 0; i < route.length; i++) route[i] = a.getDouble(i);
             following = route.length >= 4;
-            offCount = 0; lastAlert = 0; joined = false;
+            offCount = 0; lastAlert = 0;
+            boolean same = loadCues(new JSONObject(sb.toString()));
+            if (!same) joined = false;
         } catch (Exception e) { following = false; }
+    }
+
+    private String followId = "";
+
+    /** Cruces de la ruta. Si solo han llegado los cruces de la ruta que ya se seguia, no se empieza de cero. */
+    private boolean loadCues(JSONObject o) throws org.json.JSONException {
+        JSONArray a = o.optJSONArray("cues");
+        int n = a == null ? 0 : a.length();
+        double[][] q = new double[n][];
+        String[] t = new String[n];
+        for (int i = 0; i < n; i++) { JSONArray c = a.getJSONArray(i); q[i] = new double[]{c.getDouble(0), c.getDouble(1)}; t[i] = c.getString(2); }
+        cues = q; cueText = t; cue = 0; saidAt = null;
+        String id = o.optString("id");
+        boolean same = !id.isEmpty() && id.equals(followId);
+        followId = id;
+        return same;
+    }
+
+    /** El siguiente cruce que toca avisar en este sitio, o -1. En una ida y vuelta se pasa dos veces por el mismo. */
+    static int cueAt(double[][] cues, int from, double[] said, double lat, double lon, double radius) {
+        boolean gone = said == null || metres(said[0], said[1], lat, lon) > radius + 25;
+        for (int i = from; i < cues.length; i++) {
+            if (!gone && i > from) return -1;
+            if (metres(cues[i][0], cues[i][1], lat, lon) > radius) continue;
+            if (!gone && metres(cues[i][0], cues[i][1], said[0], said[1]) < 15) return -1;
+            return i;
+        }
+        return -1;
+    }
+
+    private void checkCues(Location l, float acc) {
+        if (cues.length == 0) return;
+        double radius = Math.max(40, Math.min(130, (l.hasSpeed() ? l.getSpeed() : 1) * 9)) + Math.min(acc, 20);
+        if (saidAt != null && metres(saidAt[0], saidAt[1], l.getLatitude(), l.getLongitude()) > radius + 25) saidAt = null; // ya ha salido de ese cruce
+        int i = cueAt(cues, cue, saidAt, l.getLatitude(), l.getLongitude(), radius);
+        if (i < 0) return;
+        cue = i + 1; saidAt = cues[i];
+        long d = Math.round(metres(cues[i][0], cues[i][1], l.getLatitude(), l.getLongitude()) / 10) * 10;
+        say(d < 20 ? "Ahora, " + cueText[i] : "En " + d + " metros, " + cueText[i]);
+    }
+
+    private boolean footAct() {
+        try (InputStream in = new FileInputStream(new File(getFilesDir(), META))) {
+            return new JSONObject(new String(MainActivity.readAll(in, 100_000), StandardCharsets.UTF_8)).optString("act").matches("Senderismo|Trail running|Alpinismo|Raquetas|Vía ferrata|Paseo");
+        } catch (Exception e) { return false; }
+    }
+
+    private void hint(String title, String text) {
+        say(title);
+        getSystemService(NotificationManager.class).notify(6, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(title).setContentText(text).setColor(0xFFB3241A).setContentIntent(open()).setAutoCancel(true).build());
+    }
+
+    /** Despistes de siempre: seguir en pausa, no parar al acabar o grabar la vuelta en coche. Se dice una vez. */
+    private void checkSlips(Location l) {
+        if (!recording || !l.hasAccuracy() || l.getAccuracy() > MAX_ACC) return;
+        long now = SystemClock.elapsedRealtime();
+        if (paused) {
+            if (pausedAt == null) { pausedAt = l; return; }
+            if (!pauseSaid && metres(pausedAt.getLatitude(), pausedAt.getLongitude(), l.getLatitude(), l.getLongitude()) > 200) { pauseSaid = true; hint("La grabación sigue en pausa", "Te has movido 200 metros. Toca para reanudar."); }
+            return;
+        }
+        if (onFoot && l.hasSpeed() && l.getSpeed() > 9) {
+            if (fastSince == 0) fastSince = now;
+            else if (!fastSaid && now - fastSince > 60_000) { fastSaid = true; hint("¿Vas en coche?", "Sigues grabando la ruta. Toca para terminarla."); }
+        } else if (!l.hasSpeed() || l.getSpeed() < 3) fastSince = 0;
+        if (stillSince > 0 && !stillSaid && now - stillSince > 25 * 60_000) { stillSaid = true; hint("Llevas 25 minutos parado", "Si has acabado, toca para terminar la ruta."); }
     }
 
     private android.content.SharedPreferences prefs() { return getSharedPreferences("app", MODE_PRIVATE); }
@@ -266,17 +345,20 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         checkBattery();
         if (SystemClock.elapsedRealtime() - wokeAt > 3600_000) { wokeAt = SystemClock.elapsedRealtime(); wake.acquire(24 * 3600 * 1000L); } // travesias de varios dias
         if (following) checkRoute(l);
+        checkSlips(l);
         if (!recording || paused || !l.hasAccuracy() || l.getAccuracy() > MAX_ACC) return;
         if (last != null) {
             double d = metres(last.getLatitude(), last.getLongitude(), l.getLatitude(), l.getLongitude());
             double dt = (l.getTime() - last.getTime()) / 1000.0;
-            if (dt <= 0 || d < Math.max(MIN_STEP, l.getAccuracy() / 3)) return; // parado, el GPS baila: no sumar metros falsos
+            if (dt <= 0 || d < Math.max(MIN_STEP, l.getAccuracy() / 3)) { if (stillSince == 0) stillSince = SystemClock.elapsedRealtime(); return; } // parado, el GPS baila: no sumar metros falsos
             if (d / dt > 80) return; // salto imposible del GPS
             if ((int) ((dist + d) / 1000) > (int) (dist / 1000)) {
                 int k = (int) ((dist + d) / 1000);
                 say(k == 1 ? "Un kilómetro" : k + " kilómetros");
             }
             dist += d;
+            if (stillRef == null || metres(stillRef.getLatitude(), stillRef.getLongitude(), l.getLatitude(), l.getLongitude()) > 60) { stillRef = l; stillSince = 0; stillSaid = false; } // el baile del GPS no cuenta como andar
+            else if (stillSince == 0) stillSince = SystemClock.elapsedRealtime();
         }
         last = l;
         double h = altitude(l);
@@ -314,6 +396,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             if (offCount >= (eco() ? 2 : 4)) { nm.cancel(2); say("Has vuelto a la ruta"); }
             offCount = 0;
             joined = true;
+            checkCues(l, acc);
             return;
         }
         long now = SystemClock.elapsedRealtime();

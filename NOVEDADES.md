@@ -1,21 +1,26 @@
-La actualización de los escaladores.
+Lo que los usuarios de otras apps llevan años pidiendo.
 
-Escuelas sin cobertura
-- 1.433 sectores de España y Andorra dentro de la app, con 4.192 vías. Salen en el mapa.
-- 738 vías llevan la línea dibujada sobre la foto de la pared. Al guardar el sector, el croquis se queda en el móvil.
-- Buscador de vías por grado, tipo, distancia, sol o sombra.
+Retoca tus rutas
+- Recorta el principio o el final, quita un rodeo o parte la ruta en dos. La original se guarda.
+- Une etapas o grabaciones partidas en una sola ruta.
+- ¿Se quedó grabando en el coche? La app lo nota y te ofrece quitar ese trozo.
 
-Condiciones de la roca
-- Una nota de 0 a 100, hora a hora: temperatura, humedad, viento, lluvia y sol en la pared.
-- Calcula cuánto puede tardar en secarse, y avisa con la arenisca.
+Guía en los cruces
+- Al seguir una ruta te dice dónde girar, también por voz y con la pantalla apagada.
+- Toca la barra de arriba: perfil con tu posición, subidas que quedan y próximos cruces.
 
-Tu escalada
-- Progreso: pirámide por estilo, días por mes y máximo de cada año.
-- Rocódromo aparte de la roca, con 246 salas y muros para buscar cerca.
-- Seis entrenamientos guiados y repaso de la cordada.
-- Estrellas y tu propio grado en cada vía.
-- Celebración al encadenar, y cartel para Instagram.
-- Tres medallas nuevas.
+Antes de salir
+- Firme y cruces: cuánto es sendero, pista o asfalto, y qué trozos constan como privados.
+- Transporte público en la salida y la llegada.
+- Mantén pulsado el mapa: rutas que pasan por ese punto.
 
-Más bonito
-- Grados de colores y barras de grados en cada sector.
+Despistes
+- Avisa si sigues en pausa y ya andas, si llevas rato parado o si vas en coche.
+
+Privacidad
+- Al compartir puedes esconder la salida, la llegada y las horas.
+
+Además
+- Tiempo y media con paradas o sin ellas: toca los datos al grabar.
+- Filtros por año, distancia y cercanía.
+- Cada dificultad explica qué quiere decir.
