@@ -48,7 +48,7 @@ async function addElevation(r) {
 // ---- Tiempo ----
 const SKY = c => c === 0 ? 'Despejado' : c <= 2 ? 'Poco nuboso' : c === 3 ? 'Cubierto' : c <= 48 ? 'Niebla' : c <= 57 ? 'Llovizna' : c <= 67 ? 'Lluvia' : c <= 77 ? 'Nieve' : c <= 82 ? 'Chubascos' : c <= 86 ? 'Chubascos de nieve' : 'Tormenta';
 const SUN = '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19"/>', CLOUD = '<path d="M7 17a4 4 0 1 1 .6-7.9A5.5 5.5 0 0 1 18 10.5 3.3 3.3 0 0 1 17.5 17z"/>';
-const skyIcon = c => `<svg viewBox="0 0 24 24">${c <= 1 ? SUN : CLOUD + (c >= 95 ? '<path d="m12 17-2 3h3l-2 3"/>' : c >= 71 && c <= 77 || c >= 85 && c <= 86 ? '<path d="M8 20.5h.01M12 21.5h.01M16 20.5h.01"/>' : c >= 51 ? '<path d="m9 19-1 3M13 19l-1 3M17 19l-1 3"/>' : '')}</svg>`;
+const skyIcon = c => `<svg class="ski ${c <= 1 ? 'sun' : c >= 95 ? 'ray' : c >= 51 ? 'pre' : 'nub'}" viewBox="0 0 24 24">${c <= 1 ? SUN : CLOUD + (c >= 95 ? '<path d="m12 17-2 3h3l-2 3"/>' : c >= 71 && c <= 77 || c >= 85 && c <= 86 ? '<path d="M8 20.5h.01M12 21.5h.01M16 20.5h.01"/>' : c >= 51 ? '<path d="m9 19-1 3M13 19l-1 3M17 19l-1 3"/>' : '')}</svg>`;
 async function weather(r) {
   let top = r.pts[0]; for (const p of r.pts) if ((p[2] ?? -1e9) > (top[2] ?? -1e9)) top = p;
   dlg(`<h2>${r.point ? 'El tiempo' : 'El tiempo en la ruta'}</h2><p>Consultando la previsión…</p><div class="row"><button class="b" data-x>Cancelar</button></div>`);

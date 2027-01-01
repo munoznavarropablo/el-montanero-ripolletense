@@ -29,6 +29,7 @@ Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajust
 - `app/src/main/assets/camino.js` y `ruta.js`: firme, cruces, retocar y unir rutas (cálculos y pantallas).
 - `app/src/main/assets/guias.js`: chapas y reuniones en los croquis, guía en PDF, favoritos, grados y brújula.
 - `app/src/main/assets/c2ctopo.js`: lista de croquis libres de Camptocamp (© sus autores, CC BY-SA 3.0). Las imágenes se bajan al abrirlas.
+- `app/src/main/assets/brillo.js`: iconos de los botones, cabecera con cielo, animaciones y efectos. No guarda datos.
 - `app/src/main/assets/arranque.js`: último en cargarse, pone la app en marcha.
 - `app/src/main/assets/sources.js`: IGN, Camptocamp y Refuges.info.
 - `app/src/main/assets/crag.js`: ficha de sector, croquis, acceso, sol, diario y material.

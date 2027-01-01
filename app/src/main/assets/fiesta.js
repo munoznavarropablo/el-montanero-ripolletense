@@ -1,6 +1,6 @@
 'use strict';
 // La parte divertida: celebraciones, medallas, la ruta en marcha y los guinos del gallo
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const lessMove = matchMedia('(prefers-reduced-motion: reduce)'), calm = { get matches() { return lessMove.matches || !!settings.calm; } }; // lo pide el movil o se apaga en Ajustes
 const CROW = ['¡Kikirikí!', 'Hoy huele a monte', '¿Y las botas, limpias o qué?', 'Una más y nos vamos', 'Arriba se come mejor', 'Quien madruga, corona', 'El bocata, siempre en la cima', 'Yo no corro: floto', '¿Has mirado el tiempo?', 'Agua, crema y ganas'];
 const anyOf = l => l[Math.floor(Math.random() * l.length)];
 
@@ -11,7 +11,7 @@ function party(title, text, extra = '') {
 }
 function confetti() {
   if (calm.matches) return; const c = document.createElement('canvas'), g = c.getContext('2d'), W = c.width = innerWidth, H = c.height = innerHeight, C = ['#b3241a', '#f0ae35', '#fcf0d2', '#7f8240', '#37528c'];
-  c.className = 'conf'; D.append(c); const P = Array.from({ length: 90 }, () => ({ x: W / 2 + (Math.random() - .5) * 80, y: H * .38, vx: (Math.random() - .5) * 13, vy: -6 - Math.random() * 10, a: Math.random() * 6, w: 6 + Math.random() * 8, c: anyOf(C) })), t0 = performance.now();
+  c.className = 'conf'; (D.open ? D : document.body).append(c); const P = Array.from({ length: 90 }, () => ({ x: W / 2 + (Math.random() - .5) * 80, y: H * .38, vx: (Math.random() - .5) * 13, vy: -6 - Math.random() * 10, a: Math.random() * 6, w: 6 + Math.random() * 8, c: anyOf(C) })), t0 = performance.now();
   const step = t => { if (!c.isConnected) return; const k = t - t0; if (k > 2600) return c.remove(); g.clearRect(0, 0, W, H); g.globalAlpha = k > 1900 ? Math.max(0, (2600 - k) / 700) : 1; for (const p of P) { p.x += p.vx; p.y += p.vy; p.vy += .42; p.vx *= .985; p.a += .16; g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2 * Math.abs(Math.cos(p.a * 1.7)) + 1); g.restore(); } requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }

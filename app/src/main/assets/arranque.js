@@ -1,6 +1,6 @@
 'use strict';
 // Ultimo en cargarse: pone la app en marcha cuando ya estan todas las piezas
-night(); initExtras(); initInfo(); initLive(); drawCrags(); drawVans(); poll(); initFun(); setInterval(() => { if (!document.hidden) poll(); }, 1000); // con la pantalla apagada graba el servicio: no gastar bateria
+night(); initExtras(); initInfo(); initLive(); drawCrags(); drawVans(); poll(); initFun(); initGloss(); setInterval(() => { if (!document.hidden) poll(); }, 1000); // con la pantalla apagada graba el servicio: no gastar bateria
 if (rec.state.meta) pins(recPins, rec.draft.wps);
 const kept = load('follow.json', null);
 if (!kept && rec.state.following) cmd('stopFollow');

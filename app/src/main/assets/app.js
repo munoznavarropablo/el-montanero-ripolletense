@@ -112,8 +112,9 @@ $('#bLayers').onclick = () => {
 const D = $('#dlg'); let dseq = 0;
 function dlg(h) { dseq++; D.innerHTML = h; const t = D.querySelector('h2'); if (t) { t.tabIndex = -1; t.autofocus = true; } // el foco va al titulo: ni teclado de golpe ni recuadros
   D.querySelectorAll('[data-x]').forEach(b => b.onclick = () => D.close()); if (!D.open) D.showModal(); D.scrollTop = 0; }
-const tile = (id, t, s) => `<button class="tile" id="${id}"><b>${t}</b><span>${s}</span></button>`;
-const brand = small => `<div class="brand${small ? ' sm' : ''}"><img src="logo.webp" alt="El Montañero Ripolletense"></div>`; // grande solo cuando la lista esta vacia
+const blk = t => `<h3 class="blk">${t}</h3>`;
+const tile = (id, t, s) => `<button class="tile" id="${id}">${icoOf(id)}<b>${t}</b><span>${s}</span></button>`;
+const brand = small => { const c = scene(); return `<div class="brand ${c.k}${small ? ' sm' : ''}">${c.html}<img src="logo.webp" alt="El Montañero Ripolletense"></div>`; }; // grande solo cuando la lista esta vacia
 function ask(t, m, yes, fn) {
   dlg(`<h2>${esc(t)}</h2><p>${esc(m)}</p><div class="row"><button class="b" data-x>Cancelar</button><button class="b go" id="yes">${esc(yes)}</button></div>`);
   $('#yes').onclick = () => { D.close(); fn(); };
@@ -171,7 +172,7 @@ function poll() {
     if (s.n < rec.pts.length) rec.pts = [];
     if (s.n > rec.pts.length) {
       N.recPoints(rec.pts.length).split('\n').forEach(l => { const f = l.split(','); if (f.length === 6) rec.pts.push([+f[0], +f[1], f[2] === '' ? null : +f[2], +f[3], +f[5]]); });
-      setTrack(recTrack, rec.pts); rec.stats = Geo.stats(rec.pts);
+      setTrack(recTrack, rec.pts); rec.stats = Geo.stats(rec.pts); kmFlash();
     }
   }
   $('#recLabel').textContent = !s.meta ? 'Grabar' : s.paused ? 'En pausa' : s.recording ? 'Grabando' : 'Sin terminar';
@@ -183,7 +184,7 @@ function poll() {
     if (follow && !fresh()) renderFollow();
   }
 }
-function resetRec() { N.clearRec(); rec.pts = []; rec.stats = null; rec.draft = { wps: [] }; N.delete('draft.json'); setTrack(recTrack, []); recPins.clearLayers(); }
+function resetRec() { N.clearRec(); rec.pts = []; kmSeen = 0; rec.stats = null; rec.draft = { wps: [] }; N.delete('draft.json'); setTrack(recTrack, []); recPins.clearLayers(); }
 let recMode = '', startedAt = 0;
 function renderRec(force) {
   const s = rec.state, mode = !s.meta ? 'idle' : s.recording ? (s.paused ? 'paused' : 'on') : Date.now() - startedAt < 5000 ? 'on' : 'broken'; // Android tarda un momento en arrancar
@@ -192,14 +193,14 @@ function renderRec(force) {
     recMode = mode;
     if (mode === 'idle') {
       sheet.innerHTML = `<h2>Nueva ruta</h2><label class="small mut" for="act" style="display:block;margin:12px 0 5px">Actividad</label><select id="act">${opts(ACTS, settings.act)}</select><label class="chk"><input type="checkbox" id="voz"${settings.voice ? ' checked' : ''}> Avisos por voz: cada kilómetro y si te desvías</label><label class="chk" style="margin-top:0"><input type="checkbox" id="eco"${settings.eco ? ' checked' : ''}> Ahorro de batería: un punto cada 5 segundos</label>
-        ${tripBar()}<div class="row">${settings.trip ? '' : '<button class="b" id="tplan">Avisar de mi plan</button>'}<button class="b go" id="start">Empezar a grabar</button></div>`;
+        ${tripBar()}<div class="row"><button class="b go rk" id="start"><i></i>Empezar a grabar</button></div>${settings.trip ? '' : '<div class="row"><button class="b" id="tplan">Avisar de mi plan</button></div>'}`;
       $('#act').onchange = e => { settings.act = e.target.value; keep(); }; $('#voz').onchange = e => { settings.voice = e.target.checked; keep(); N.setVoice(settings.voice); }; $('#eco').onchange = e => { settings.eco = e.target.checked; keep(); N.setEco(settings.eco); };
       if ($('#tbar')) $('#tbar').onclick = tripNow; else $('#tplan').onclick = () => trip(follow && follow.r);
       $('#start').onclick = () => needGps(startRec);
     } else {
       const btn = { on: '<button class="b" id="pause">Pausar</button>', paused: '<button class="b go" id="resume">Reanudar</button>', broken: '<button class="b go" id="cont">Seguir grabando</button>' }[mode];
       sheet.innerHTML = `${mode === 'broken' ? '<p class="small" style="margin:0">La grabación se interrumpió. Tienes guardado todo hasta ese momento.</p>' : ''}
-        ${tripBar()}<div class="nums live" id="live"></div><div id="pw"></div><div class="row"><button class="b" id="wp">Marcar punto</button>${btn}<button class="b" id="end">Terminar</button></div>${mode === 'broken' ? '' : '<div class="row"><button class="b" id="bk">Volver al inicio</button></div>'}`;
+        ${tripBar()}<div class="nums live" id="live"></div><div id="kmb" aria-hidden="true" hidden><div><i></i><img src="mascota.webp" alt=""></div><span></span></div><div id="pw"></div><div class="row"><button class="b" id="wp">Marcar punto</button>${btn}<button class="b" id="end">Terminar</button></div>${mode === 'broken' ? '' : '<div class="row"><button class="b" id="bk">Volver al inicio</button></div>'}`;
       const on = (i, f) => { const b = $('#' + i); if (b) b.onclick = f; };
       on('pause', () => cmd('pause')); on('resume', () => cmd('resume')); on('cont', () => needGps(() => cmd('rec'))); on('end', finish); on('wp', () => editWp()); on('bk', goBack); on('tbar', tripNow);
     }
@@ -208,7 +209,7 @@ function renderRec(force) {
   const st = rec.stats || Geo.stats([]), l = rec.pts[rec.pts.length - 1];
   const t = st.time + (mode === 'on' && l ? Math.max(0, (Date.now() + skew - l[3]) / 1000) : 0);
   if (!l) { box.innerHTML = `<div class="wait" style="grid-column:1/-1"><img src="mascota.webp" alt=""><p style="margin:0">Buscando señal GPS. Mejor a cielo abierto; puede tardar un minuto.</p></div>`; return; }
-  const sp = pos && Date.now() - pos.t < 6000 ? pos.spd * 3.6 : 0;
+  const sp = pos && Date.now() - pos.t < 6000 ? pos.spd * 3.6 : 0; kmBar(mode === 'on' && sp > 1);
   const mv = settings.avg !== 'total'; box.onclick = () => { settings.avg = mv ? 'total' : 'mov'; keep(); renderRec(); toast(mv ? 'Cuento el tiempo total, con paradas' : 'Cuento solo el tiempo en marcha'); };
   box.innerHTML = cell(km(st.dist), 'km', 'Distancia') + cell(clock(mv ? st.moving : t), '', mv ? 'Tiempo en marcha' : 'Tiempo total') + cell(num(sp, 1), 'km/h', 'Velocidad')
     + cell('+' + num(st.up), 'm', 'Subida') + cell(l[2] == null ? '–' : num(l[2]), l[2] == null ? '' : 'm', 'Altitud') + cell(st.moving > 60 ? num(st.dist / (mv ? st.moving : t) * 3.6, 1) : '–', st.moving > 60 ? 'km/h' : '', mv ? 'Media en marcha' : 'Media con paradas');
@@ -217,7 +218,7 @@ const cmd = (a, p = '') => { if (a === 'rec') startedAt = Date.now(); if (!N.tra
 function startRec() {
   resetRec();
   if (!cmd('rec', JSON.stringify({ act: settings.act, start: Date.now(), bat: rec.state.bat || 0 }))) return;
-  setChase(true);
+  setChase(true); const go1 = settings.act; setTimeout(() => flash(/BTT|Bici|Gravel/.test(go1) ? '¡A rodar!' : go1 === 'Kayak' ? '¡A remar!' : /Esquí/.test(go1) ? '¡A la nieve!' : '¡A caminar!', 'Grabando la ruta'), 60);
   const st = phone();
   if (st.saver) toast('Tienes puesto el ahorro de batería del móvil: puede cortar el GPS con la pantalla apagada');
   if (!st.battery || (!settings.hint && xiaomi(st))) {
@@ -283,17 +284,17 @@ function showWp(w) {
 const filt = { q: '', act: '', sort: 'date', done: '', y: '', len: '' }, LENS = [['', 'Cualquier distancia'], ['0-8', 'Hasta 8 km'], ['8-15', 'De 8 a 15 km'], ['15-25', 'De 15 a 25 km'], ['25-9999', 'Más de 25 km']], inLen = (k, v) => { if (!v) return true; const [a, b] = v.split('-').map(Number); return k != null && k >= a && k < b; };
 const isDone = r => r.done ?? !!(r.own || r.stats && r.stats.time); // grabada aqui o con horas de alguien que la camino; se puede cambiar a mano
 let MANY = 4; // con pocas rutas el buscador y los filtros solo estorban
-function year() { // resumen del ano en curso, solo con lo grabado aqui (un GPX importado puede ser de otra persona)
-  const y = new Date().getFullYear(), l = index.filter(r => r.own && new Date(r.date).getFullYear() === y); if (!l.length) return '';
-  const t = k => l.reduce((a, r) => a + r.stats[k], 0);
-  return `<div class="year"><h2>${y}</h2><div class="nums">${cell(num(l.length), '', l.length === 1 ? 'Salida' : 'Salidas')}${cell(num(t('dist') / 1000), 'km', 'Distancia')}${cell('+' + num(t('up')), 'm', 'Subida')}</div></div>`;
+function year() { // resumen del ano, solo con lo grabado aqui (un GPX importado puede ser de otra persona). En enero, hasta la primera salida, sigue el anterior
+  const own = index.filter(r => r.own), y0 = new Date().getFullYear(), of = v => own.filter(r => new Date(r.date).getFullYear() === v), y = of(y0).length ? y0 : y0 - 1, l = of(y); if (!l.length) return '';
+  const t = k => l.reduce((a, r) => a + r.stats[k], 0), m = Array(12).fill(0); l.forEach(r => { m[new Date(r.date).getMonth()] += r.stats.dist / 1000; }); const top = Math.max(...m), best = m.indexOf(top), name = new Date(y, best, 1).toLocaleDateString('es-ES', { month: 'long' });
+  return `<div class="year"><h2>${y}</h2><div class="nums">${cell(num(l.length), '', l.length === 1 ? 'Salida' : 'Salidas')}${cell(num(t('dist') / 1000), 'km', 'Distancia')}${cell('+' + num(t('up')), 'm', 'Subida')}</div><div class="mes" role="img" aria-label="Kilómetros de cada mes. El mejor, ${name}, con ${num(top)} km">${m.map((v, i) => `<div><i style="height:${v ? Math.max(4, v / top * 46).toFixed(0) : 2}px"${v && i === best ? ' class="top"' : ''}></i>${'EFMAMJJASOND'[i]}</div>`).join('')}</div></div>`;
 }
 function renderLib() {
   if (libMode === 'climb') return renderCrags();
   if (libMode === 'van') return renderVanLib();
   if (libMode === 'fer') return renderFerLib();
   const acts = [...new Set(index.map(r => r.act))].sort(), tot = index.reduce((a, r) => a + r.stats.dist, 0);
-  $('#library').innerHTML = `${brand(index.length)}${libTabs()}${nextOut()}<div class="bar"><div><h1>Mis rutas</h1>${index.length ? `<span class="mut">${index.length} ${index.length === 1 ? 'ruta' : 'rutas'}, ${num(tot / 1000)} km</span>` : ''}</div></div><div class="row" style="margin:0 0 16px"><button class="b go" id="mk">Crear ruta</button><button class="b" id="imp">Importar GPX</button></div>${year()}<div class="tiles"><button class="tile" id="lpk"><b>Mis cimas</b><span>${cimas.length ? `${num(cimas.length)} ${cimas.length === 1 ? 'conquistada' : 'conquistadas'}` : 'Tu colección'}</span></button><button class="tile" id="lmd"><b>Medallas</b><span>${medals().filter(m => m.ok).length} de ${medals().length}</span></button>${tile('lgo', '¿Dónde voy?', 'Según el tiempo')}${tile('lout', 'Mis salidas', outs.length ? `${num(outs.length)} ${outs.length === 1 ? 'apuntada' : 'apuntadas'}` : 'Quedar con tu gente')}</div>
+  $('#library').innerHTML = `${brand(index.length)}${libTabs()}${nextOut()}<div class="bar"><div><h1>Mis rutas</h1>${index.length ? `<span class="mut">${index.length} ${index.length === 1 ? 'ruta' : 'rutas'}, ${num(tot / 1000)} km</span>` : ''}</div></div><div class="row" style="margin:0 0 16px"><button class="b go" id="mk">Crear ruta</button><button class="b" id="imp">Importar GPX</button></div>${year()}<div class="tiles">${tile('lpk', 'Mis cimas', cimas.length ? `${num(cimas.length)} ${cimas.length === 1 ? 'conquistada' : 'conquistadas'}` : 'Tu colección')}${tile('lmd', 'Medallas', `${medals().filter(m => m.ok).length} de ${medals().length}`)}${tile('lgo', '¿Dónde voy?', 'Según el tiempo')}${tile('lout', 'Mis salidas', outs.length ? `${num(outs.length)} ${outs.length === 1 ? 'apuntada' : 'apuntadas'}` : 'Quedar con tu gente')}</div>
     ${index.length > MANY ? `<input type="search" id="q" placeholder="Buscar por nombre" aria-label="Buscar por nombre" value="${esc(filt.q)}"><div class="filters"><select id="fa" aria-label="Actividad"><option value="">Todas</option>${opts(acts, filt.act)}</select>
     <select id="fs" aria-label="Orden">${[['date', 'Más recientes'], ['dist', 'Más largas'], ['up', 'Más desnivel'], ['name', 'Por nombre'], ...(pos ? [['near', 'Más cerca de mí']] : [])].map(([k, n]) => `<option value="${k}"${filt.sort === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div><div class="filters"><select id="fyr" aria-label="Año"><option value="">Todos los años</option>${[...new Set(index.map(r => new Date(r.date).getFullYear()))].sort((a, b) => b - a).map(y => `<option${String(y) === filt.y ? ' selected' : ''}>${y}</option>`).join('')}</select><select id="fln" aria-label="Distancia">${LENS.map(([k, n]) => `<option value="${k}"${filt.len === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : ''}${index.some(isDone) && !index.every(isDone) ? `<div class="chips">${[['', 'Todas'], ['n', 'Por hacer'], ['y', 'Hechas']].map(([k, n]) => `<button data-d="${k}"${filt.done === k ? ' class="on"' : ''}>${n}${k ? ` <span>(${index.filter(r => isDone(r) === (k === 'y')).length})</span>` : ''}</button>`).join('')}</div>` : ''}<div id="items"></div>
     ${index.length ? '<div class="row"><button class="b" id="all">Copia de seguridad (GPX)</button></div>' : ''}`;
@@ -317,7 +318,7 @@ function items() {
   if (!index.some(isDone) || index.every(isDone)) filt.done = '';
   const l = index.filter(r => (!filt.done || isDone(r) === (filt.done === 'y')) && (!filt.act || r.act === filt.act) && (!filt.y || String(new Date(r.date).getFullYear()) === filt.y) && inLen(r.stats.dist / 1000, filt.len) && plain(r.name).includes(plain(filt.q)))
     .sort({ date: (a, b) => b.date - a.date, dist: (a, b) => b.stats.dist - a.stats.dist, up: (a, b) => b.stats.up - a.stats.up, name: (a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }), near: (a, b) => farOf(a) - farOf(b) }[filt.sort]);
-  $('#items').innerHTML = l.map(r => `<button class="item" data-id="${r.id}"><svg class="thumb" viewBox="0 0 64 64"><path d="${esc(r.shape)}"/></svg><div><strong>${esc(r.name)}</strong><span class="small mut">${isDone(r) ? `${esc(r.act)}, ${day(r.date)}` : `<b class="todo">Por hacer</b> ${esc(r.act)}`}</span><br><em>${km(r.stats.dist)} km</em>${r.stats.max != null ? `<em>+${num(r.stats.up)} m</em>` : ''}${r.stars ? `<em class="st" aria-label="${r.stars} de 5">★ ${r.stars}</em>` : ''}</div></button>`).join('')
+  $('#items').innerHTML = l.map(r => `<button class="item" data-id="${r.id}"><svg class="thumb" viewBox="0 0 64 64"><path pathLength="1" d="${esc(r.shape)}"/></svg><div><strong>${esc(r.name)}</strong><span class="small mut">${isDone(r) ? `${esc(r.act)}, ${day(r.date)}` : `<b class="todo">Por hacer</b> ${esc(r.act)}`}</span><br><em>${km(r.stats.dist)} km</em>${r.stats.max != null ? `<em>+${num(r.stats.up)} m</em>` : ''}${r.stars ? `<em class="st" aria-label="${r.stars} de 5">★ ${r.stars}</em>` : ''}</div></button>`).join('')
     || `<div class="empty">${index.length ? 'Ninguna ruta coincide con la búsqueda.' : '<img src="mascota.webp" alt=""><div><h2>Todavía no hay rutas</h2><p>Graba la primera, importa un GPX que tengas o busca senderos desde el buscador del mapa.</p></div>'}</div>`;
   document.querySelectorAll('.item[data-id]').forEach(b => b.onclick = () => view(b.dataset.id));
 }
@@ -333,7 +334,9 @@ function renderRoute() {
     <div class="nums">${cell(km(s.dist), 'km', 'Distancia')}${el ? cell('+' + num(s.up), 'm', 'Subida') + cell('−' + num(s.down), 'm', 'Bajada') : ''}${cell(hm(est ? Geo.estimate(s) : s.time), '', est ? 'Tiempo estimado' : 'Tiempo total')}${est ? '' : cell(hm(s.moving), '', 'En marcha')}${el ? cell(num(s.max), 'm', 'Altitud máxima') : ''}</div>
     <p class="small" style="margin:0">${esc(traits(r))}</p><div class="row">${r.temp ? '<button class="b" id="keep">Guardar</button>' : ''}<button class="b go" id="fol">Seguir ruta</button></div>
     ${el ? `<svg id="prof"></svg><div id="read">Desliza el dedo por el perfil</div><div class="leg">${SLOPE.map(s => `<span><i style="background:${s[1]}"></i>${s[2]}</span>`).join('')}</div><label class="chk sl"><input type="checkbox" id="slm"${settings.slopeLine ? ' checked' : ''}> Pintar estos colores en el mapa</label>${splits(r)}${climbBox(r)}` : '<div class="row"><button class="b" id="ele">Calcular desnivel</button></div>'}
-    ${wayHtml(r)}<div class="tiles">${tile('rway', 'Firme y cruces', r.way ? `${num(r.way.cues.length)} ${r.way.cues.length === 1 ? 'cruce dudoso' : 'cruces dudosos'}` : 'Senderos, privados, giros')}${tile('play', 'Ver en marcha', 'El gallo la recorre')}${tile('ops0', 'Opiniones', r.stars ? `${stars(r.stars)} la tuya` : 'Comentarios y estado')}${tile('pho', 'Fotos', 'Del recorrido')}${tile('gost', 'Cómo llegar', 'Al inicio de la ruta')}${tile('rbus', 'Transporte público', 'Paradas en la salida')}${tile('wea', 'El tiempo', 'Y a qué hora salir')}${tile('rpoi', 'Agua y refugios', 'En el recorrido, por km')}${tile('off', 'Mapa sin cobertura', 'Descargar esta zona')}${tile('tsal', 'Apuntar salida', 'Quedar con tu gente')}${tile('tpl', 'Avisar de mi plan', 'A alguien de confianza')}${tile('share', 'Compartir GPX', 'Por WhatsApp, correo…')}${r.temp ? '' : tile('card', 'Imagen', 'Para Instagram o WhatsApp') + tile('rev', 'Al revés', 'Copia en sentido contrario') + tile('rcut', 'Retocar', 'Recortar o quitar un rodeo') + tile('rjoin', 'Unir con otra', 'Etapas en una sola ruta')}</div>
+    ${wayHtml(r)}${blk('Antes de salir')}<div class="tiles">${tile('wea', 'El tiempo', 'Y a qué hora salir')}${tile('rway', 'Firme y cruces', r.way ? `${num(r.way.cues.length)} ${r.way.cues.length === 1 ? 'cruce dudoso' : 'cruces dudosos'}` : 'Senderos y giros')}${tile('gost', 'Cómo llegar', 'Al inicio de la ruta')}${tile('rbus', 'Transporte', 'Paradas en la salida')}${tile('rpoi', 'Agua y refugios', 'Por kilómetro')}${tile('off', 'Sin cobertura', 'Descargar el mapa')}${tile('tsal', 'Apuntar salida', 'Quedar con tu gente')}${tile('tpl', 'Avisar', 'Cuenta tu plan')}</div>
+    ${blk('Conócela mejor')}<div class="tiles">${tile('play', 'Ver en marcha', 'El gallo la recorre')}${tile('pho', 'Fotos', 'Del recorrido')}${tile('ops0', 'Opiniones', r.stars ? stars(r.stars) : 'Comentarios y estado')}</div>
+    ${blk(r.temp ? 'Compartir' : 'Compartir y cambiar')}<div class="tiles">${tile('share', 'Compartir', 'Archivo GPX')}${r.temp ? '' : tile('card', 'Imagen', 'Para Instagram') + tile('rcut', 'Retocar', 'Recortar o quitar') + tile('rjoin', 'Unir con otra', 'Varias etapas') + tile('rev', 'Al revés', 'Copia en sentido contrario')}</div>
     ${r.desc ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(r.desc)}</p>` : ''}${Sources.okUrl(r.link) ? '<div class="row"><button class="b" id="rlink">Abrir ficha original</button></div>' : ''}
     ${(r.wps || []).length ? `<h2 style="margin:18px 0 8px;font-size:18px">Puntos</h2>${r.wps.map((w, i) => `<button class="wp" data-w="${i}">${w.photo ? `<img src="${esc(N.read(w.photo))}" alt="">` : '<i></i>'}<span>${esc(w.name)}</span></button>`).join('')}` : ''}
     ${r.temp ? '' : condHtml(r.cond, 'Estado del camino')}
@@ -371,12 +374,12 @@ function profile(r) {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const raw = tot / 4000, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw), tk = []; for (let k = 0; k * 1000 < tot * .96; k += st) tk.push(k);
   svg.innerHTML = [lo, (lo + hi) / 2, hi].map(e => `<path d="M${lft} ${y(e)}H${W - 6}" stroke="#d3bb8d" stroke-width="1"/><text x="${lft - 6}" y="${y(e) + 4}" text-anchor="end">${num(e)}</text>`).join('')
-    + slopes(r.pts, cum, el).map(q => { let d = `M${x(cum[q.a]).toFixed(1)} ${H - b}`; const k = Math.max(1, Math.floor((q.b - q.a) / 12)); for (let i = q.a; i < q.b; i += k) if (el[i] != null) d += `L${x(cum[i]).toFixed(1)} ${y(el[i]).toFixed(1)}`; return `<path d="${d}L${(x(cum[q.b]) + .4).toFixed(1)} ${y(el[q.b]).toFixed(1)}V${H - b}Z" fill="${slopeColor(q.g)}" stroke="none"/>`; }).join('') + `<path d="M${pts.join('L')}" stroke="#211d1a" stroke-width="3"/>`
-    + tk.map(k => `<text x="${x(k * 1000)}" y="${H - 4}" text-anchor="${k ? 'middle' : 'start'}">${num(k, st < 1 ? 1 : 0)}${k ? '' : ' km'}</text>`).join('') + hereOnProfile(r, x, y, cum, el) + `<path id="cur" d="" stroke="#b3241a" stroke-width="1.5"/>`;
+    + slopes(r.pts, cum, el).map(q => { let d = `M${x(cum[q.a]).toFixed(1)} ${H - b}`; const k = Math.max(1, Math.floor((q.b - q.a) / 12)); for (let i = q.a; i < q.b; i += k) if (el[i] != null) d += `L${x(cum[i]).toFixed(1)} ${y(el[i]).toFixed(1)}`; return `<path class="pf" d="${d}L${(x(cum[q.b]) + .4).toFixed(1)} ${y(el[q.b]).toFixed(1)}V${H - b}Z" fill="${slopeColor(q.g)}" stroke="none"/>`; }).join('') + `<path class="pl" pathLength="1" d="M${pts.join('L')}" stroke="#211d1a" stroke-width="3"/>`
+    + tk.map(k => `<text x="${x(k * 1000)}" y="${H - 4}" text-anchor="${k ? 'middle' : 'start'}">${num(k, st < 1 ? 1 : 0)}${k ? '' : ' km'}</text>`).join('') + hereOnProfile(r, x, y, cum, el) + `<path id="cur" d="" stroke="#b3241a" stroke-width="1.5"/><image id="curg" href="mascota.webp" width="26" height="26" clip-path="circle(13px at 13px 13px)" hidden/>`;
   const mv = e => {
     const d = Math.max(0, Math.min(1, (e.clientX - svg.getBoundingClientRect().left - lft) / (W - lft - 6))) * tot;
     let i = cum.findIndex(c => c >= d); if (i < 0) i = cum.length - 1;
-    const p = r.pts[i]; $('#cur').setAttribute('d', `M${x(cum[i])} ${t}V${H - b}`);
+    const p = r.pts[i]; $('#cur').setAttribute('d', `M${x(cum[i])} ${t}V${H - b}`); if (el[i] != null) { const g = $('#curg'); g.removeAttribute('hidden'); g.style.transform = `translate(${Math.max(0, Math.min(W - 26, x(cum[i]) - 13)).toFixed(1)}px,${Math.max(0, y(el[i]) - 27).toFixed(1)}px)`; }
     $('#read').textContent = `Km ${km(cum[i])}${el[i] != null ? `, a ${num(el[i])} m` : ''}`; cursor.setLatLng([p[0], p[1]]).addTo(map);
   };
   svg.onpointerdown = e => { svg.setPointerCapture(e.pointerId); mv(e); }; svg.onpointermove = e => { if (e.buttons || e.pointerType === 'touch') mv(e); };
@@ -413,7 +416,7 @@ function renderFollow() {
     const l = Geo.locate(follow.r.pts, follow.cum, [pos.lat, pos.lon], follow.at);
     off = l.d > 40 + (pos.acc || 0);
     if (off) { a = l.d > 1000 ? `A ${km(l.d)} km de la ruta` : `A ${num(l.d)} m de la ruta`; }
-    else { follow.at = l.at; const q = tot - l.at; a = q < 30 && tot > 100 ? 'Has llegado' : `Quedan ${km(q)} km`; const m = remaining(follow, l.at); b = q < 30 ? follow.r.name : `${m.ele ? `+${num(m.up)} m. ` : ''}Llegada sobre las ${hour(Date.now() + m.secs * 1000)}`;
+    else { follow.at = l.at; const q = tot - l.at, pg = l.at / tot; f.style.setProperty('--p', (pg * 100).toFixed(1) + '%'); if (pg > .3 && pg < .8) follow.mid = 1; else if (q < 30 && tot > 100 && follow.mid) { follow.mid = 0; flash('¡Has llegado!', follow.r.name); if (!document.hidden) confetti(); } a = q < 30 && tot > 100 ? 'Has llegado' : `Quedan ${km(q)} km`; const m = remaining(follow, l.at); b = q < 30 ? follow.r.name : `${m.ele ? `+${num(m.up)} m. ` : ''}Llegada sobre las ${hour(Date.now() + m.secs * 1000)}`;
       const n = nextCue(follow), u = climbNow(follow); cue = n && n.d <= 250 ? `${cueArrow(n.c[3])}${n.d < 20 ? 'Ahora, ' : `En ${num(Math.round(n.d / 10) * 10)} m, `}${n.c[3]}` : u && u.up >= 15 ? `Subida ${u.i + 1} de ${u.n}: +${num(u.up)} m en ${farTxt(u.d)}` : ''; }
   }
   f.classList.toggle('off', off);

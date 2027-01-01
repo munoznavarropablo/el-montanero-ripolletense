@@ -1,19 +1,21 @@
-La actualización de los croquis.
+La app cobra vida.
 
-Croquis
-- 199 croquis nuevos, libres y con su autor: Montserrat, Montrebei, Terradets, Vilanova de Meià, Riglos, Agüero, Panticosa, Peña Rueba y más.
-- Guarda el sector y los croquis se quedan en el móvil, sin cobertura.
-- En los tuyos, marca chapas, pitones, reuniones, rápeles y puntos de ojo sobre la línea.
-- Reseña de la vía dentro de la app, con sus fotos.
+Más fácil de mirar
+- Cada botón lleva su icono.
+- La ficha de una ruta va por bloques: antes de salir, conócela mejor y compartir.
+- Botón grande para empezar a grabar.
+- Tu año mes a mes, en Guardado.
 
-Tu guía en PDF
-- Junta tus sectores en un PDF con croquis, vías y grados, para imprimir o pasar.
+Con movimiento
+- El cielo de Guardado cambia con la hora: amanecer, día, atardecer y noche. En invierno nieva y en otoño caen hojas.
+- Las cifras suben, los perfiles se dibujan solos y las pestañas se deslizan.
+- Pasa el dedo por el perfil: el gallo va contigo.
+- Sol, nubes, lluvia y rayos animados en El tiempo.
+- El modo noche se abre en círculo.
 
-Sectores
-- Brújula: una flecha y los metros que faltan hasta el pie de vía.
-- Quién equipó el sector y cómo ayudar a reequipar.
-- ¿Algo está mal? Corrígelo desde la ficha.
+Al grabar y seguir
+- El gallo camina hacia el próximo kilómetro y lo celebra al llegar.
+- Barra con lo que llevas de ruta y fiesta al terminarla.
 
-Además
-- Favoritos con la estrella: los tienes en «Buscar».
-- Tabla de grados: francés, americano y UIAA.
+¿Prefieres calma?
+- En Ajustes puedes quitar las animaciones. Si grabas con poca batería, se paran las que no cesan.
