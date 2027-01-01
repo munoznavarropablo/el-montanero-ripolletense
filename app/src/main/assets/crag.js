@@ -152,13 +152,14 @@ function renderCrag() {
     <select id="cs" aria-label="Orden de las vías"><option value="wall">En el orden del sector</option><option value="grade"${cragSort === 'grade' ? ' selected' : ''}>De fácil a difícil</option></select>` : ''}
     ${l.map(({ v, i }) => `<button class="via ${v.state}" data-v="${i}">${gBadge(v.grade)}<div>${i + 1}. ${esc(v.name)}${v.st ? ` <em class="st1">${'★'.repeat(v.st)}</em>` : ''}<span>${esc([viaFacts(v), v.foto && 'en el croquis'].filter(Boolean).join(', '))}</span>${badCond(v)}</div>${v.state ? `<i>${v.state === 'done' ? 'Hecha' : 'Proyecto'}</i>` : ''}</button>`).join('')
       || `<p class="mut">${c.count ? `Aquí constan ${many(c)}, pero nadie ha publicado el detalle.` : 'Nadie ha publicado las vías de este sector.'} Puedes anotarlas tú.</p>`}
-    ${c.note ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(c.note)}</p>` : ''}
+    ${c.note ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(c.note)}</p>` : ''}<div id="comu"></div>${c.temp || !(c.topos || []).length && c.climbs.length < 3 ? '' : '<div class="row"><button class="b" id="cprop">Proponerlo a la comunidad</button></div>'}
     <p class="small mut">${{ osm: '© colaboradores de OpenStreetMap. ', ob: 'Datos de OpenBeta. ' }[c.src] || ''}${c.src === 'c2c' || c.c2c ? '© autores de Camptocamp (CC BY-SA 3.0). ' : ''}Los grados y seguros pueden estar mal o anticuados. Antes de ir, comprueba si hay regulación por nidificación. <button id="cfix" style="text-decoration:underline">Corregir datos</button></p>
     ${c.temp ? '' : '<div class="row"><button class="b" id="edc">Editar</button><button class="b" id="shc">Compartir</button><button class="b warn" id="dlc">Eliminar</button></div>'}`;
   const on = bindIn(sheet);
   on('close', closeSheet); on('goto', () => { N.openUri(`geo:${c.lat},${c.lon}?q=${c.lat},${c.lon}(${encodeURIComponent(c.name)})`); });
   on('keepc', () => { if (saveCrag(c)) { renderCrag(); toast('Sector guardado, disponible sin conexión'); keepFotos(c).then(() => keepC2c(c)); } });
   wireFav(sheet, { src: 'e', ref: c.id, n: c.name, a: [c.lat, c.lon] }); on('cfund', () => { N.openUri(c.fund); }); on('cpdf', () => guide([c.id])); on('carr', () => arrowTo(c.name, [c.lat, c.lon])); on('cfix', () => fixData(c)); sheet.querySelectorAll('[data-cc]').forEach(b => b.onclick = () => showPic(c2cTopos(c)[b.dataset.cc], c));
+  comuBox($('#comu'), 'e:' + c.id, c.name); on('cprop', () => proposeCrag(c));
   on('cph', () => photos(c.name, [[c.lat, c.lon]], 1500)); on('acc', () => access(c)); on('cwea', () => cragWeather(c)); on('csal', () => planPlace({ k: 'E', id: c.id, src: 'e', n: c.name, a: [c.lat, c.lon], sub: many(c), need: 3 })); on('newt', () => newTopo(c)); on('addv', () => addVias(c)); on('edc', () => editCrag(c)); on('shc', () => shareCrags(c.name, [c], false));
   on('cmap', () => { const p = [], k = Math.cos(c.lat * Math.PI / 180); for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) p.push([c.lat + y * .0025, c.lon + x * .0025 / k, null, null, p.length]); offline({ pts: p.concat((c.walk || []).map(q => [q[0], q[1], null, null, -1])) }); });
   on('dlc', () => ask('¿Eliminar este sector?', `Se borrarán «${c.name}», sus croquis, tus notas y su diario. No se puede deshacer.`, 'Eliminar', () => { (c.topos || []).forEach(t => N.delete(t.photo)); crags = crags.filter(x => x.id !== c.id); bookMemo.delete(c.id); save('crags.json', crags); closeSheet(); libMode = 'climb'; go('lib'); toast('Sector eliminado'); }));
@@ -223,10 +224,14 @@ function editCrag(c) {
 
 // ---- Compartir e importar. Al compartir un sector no viaja el diario; en la copia de seguridad, si ----
 function shareCrags(name, l, full) {
-  let size = 0, lost = 0;
-  const out = l.map(c => ({ ...c, temp: undefined, climbs: full ? c.climbs : c.climbs.map(({ log, state, st, mg, ...v }) => v), topos: (c.topos || []).map(({ photo, ...t }) => { const img = N.read(photo); if (!img || (size += img.length) > 3e7) { lost++; return null; } return { ...t, img }; }).filter(Boolean) }));
+  const { out, lost } = packCrags(l, full);
   if (!N.shareClimbs(name, JSON.stringify({ montanero: 1, completo: !!full, sectores: out }))) return toast('No se ha podido crear el archivo');
   if (lost) toast(`Por tamaño, ${lost === 1 ? 'un croquis no va' : `${lost} croquis no van`} en el archivo. Compártelos sector a sector.`);
+}
+function packCrags(l, full) {
+  let size = 0, lost = 0;
+  const out = l.map(c => ({ ...c, temp: undefined, climbs: full ? c.climbs : c.climbs.map(({ log, state, st, mg, ...v }) => v), topos: (c.topos || []).map(({ photo, ...t }) => { const img = N.read(photo); if (!img || (size += img.length) > 3e7) { lost++; return null; } return { ...t, img }; }).filter(Boolean) }));
+  return { out, lost };
 }
 function importCrags(s) {
   let l = [], full = false; const t = (v, n = 200) => String(v ?? '').slice(0, n), p = v => +v > 0 ? +v : null, a = v => Array.isArray(v) ? v : [], ll = o => o && isFinite(o.lat) && isFinite(o.lon) && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180, id = v => /^[\w-]{1,80}$/.test(v) ? v : newId(), md = v => /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v), xy = q => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1]);

@@ -41,7 +41,7 @@ import org.json.JSONObject;
  * Cada punto se anade a rec.csv en cuanto llega: si el sistema mata la app no se pierde nada.
  */
 public class TrackService extends Service implements LocationListener, OnNmeaMessageListener {
-    static final String REC = "rec.csv", META = "rec.json", FOLLOW = "follow.json";
+    static final String REC = "rec.csv", META = "rec.json", FOLLOW = "follow.json", MARKS = "marks.csv";
     static final float MAX_ACC = 35f, MIN_STEP = 3f;
     static final double OFF_ROUTE = 40;
 
@@ -79,6 +79,8 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         synchronized (points) { points.clear(); }
         new File(c.getFilesDir(), REC).delete();
         new File(c.getFilesDir(), META).delete();
+        new File(c.getFilesDir(), MARKS).delete();
+        new File(c.getFilesDir(), Pulse.LOG).delete();
     }
 
     /** Recupera en memoria una grabacion que quedo a medias. */
@@ -142,6 +144,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
                 if (a.equals("rec") || (new File(getFilesDir(), META).exists() && prefs().getBoolean("rec", true))) {
                     if (!recording) { restore(this); resumeFromPoints(); }
                     recording = true;
+                    began = 0;
                     onFoot = footAct();
                     stillSince = 0; stillSaid = false; fastSince = 0; fastSaid = false;
                     prefs().edit().putBoolean("rec", true).apply();
@@ -153,6 +156,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             case "pause": paused = true; last = null; pausedAt = null; pauseSaid = false; getSystemService(NotificationManager.class).cancel(6); break;
             case "resume": paused = false; last = null; seg++; stillSince = 0; stillSaid = false; getSystemService(NotificationManager.class).cancel(6); break;
             case "stopRec": getSystemService(NotificationManager.class).cancel(6); recording = false; paused = false; prefs().edit().putBoolean("rec", false).apply(); break;
+            case "mark": mark(); break;
             case "follow": loadRoute(); break;
             case "stopFollow":
                 following = false; deviation = -1; route = new double[0]; cues = new double[0][];
@@ -210,11 +214,19 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             following = route.length >= 4;
             offCount = 0; lastAlert = 0;
             boolean same = loadCues(new JSONObject(sb.toString()));
-            if (!same) joined = false;
+            if (!same) { joined = false; doneAt = -1; }
+            along = lengths(route);
+            cueAlong = new double[cues.length];
+            double p = -1;
+            for (int i = 0; i < cues.length; i++) cueAlong[i] = p = progress(route, along, cues[i][0], cues[i][1], p);
         } catch (Exception e) { following = false; }
     }
 
     private String followId = "";
+    private double[] along = new double[0], cueAlong = new double[0];
+    private double doneAt = -1;
+    private long began, markedAt;
+
 
     /** Cruces de la ruta. Si solo han llegado los cruces de la ruta que ya se seguia, no se empieza de cero. */
     private boolean loadCues(JSONObject o) throws org.json.JSONException {
@@ -345,6 +357,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         checkBattery();
         if (SystemClock.elapsedRealtime() - wokeAt > 3600_000) { wokeAt = SystemClock.elapsedRealtime(); wake.acquire(24 * 3600 * 1000L); } // travesias de varios dias
         if (following) checkRoute(l);
+        Grupo.tick(this, l, altitudeNow(l));
         checkSlips(l);
         if (!recording || paused || !l.hasAccuracy() || l.getAccuracy() > MAX_ACC) return;
         if (last != null) {
@@ -396,7 +409,9 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             if (offCount >= (eco() ? 2 : 4)) { nm.cancel(2); say("Has vuelto a la ruta"); }
             offCount = 0;
             joined = true;
+            doneAt = progress(route, along, l.getLatitude(), l.getLongitude(), doneAt);
             checkCues(l, acc);
+            if (!recording && SystemClock.elapsedRealtime() - lastNote > 8000) { lastNote = SystemClock.elapsedRealtime(); notifyNow(); }
             return;
         }
         long now = SystemClock.elapsedRealtime();
@@ -409,6 +424,46 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
                     .setColor(0xFFB3241A).setContentIntent(open()).setAutoCancel(true).build());
         }
     }
+
+    /** Altura sin tocar el estado de la grabacion. */
+    private double altitudeNow(Location l) {
+        if (mslAt > 0 && SystemClock.elapsedRealtime() - mslAt < 8000) return msl;
+        return !Double.isNaN(geoid) && l.hasAltitude() ? l.getAltitude() - geoid : Double.NaN;
+    }
+
+    /** Punto marcado desde el aviso, sin desbloquear. La interfaz lo recoge al abrirse. */
+    private void mark() {
+        Location l = last;
+        if (!recording || l == null) return;
+        double h = altitudeNow(l);
+        try (FileWriter w = new FileWriter(new File(getFilesDir(), MARKS), true)) {
+            w.write(String.format(Locale.US, "%.6f,%.6f,%s,%d%n", l.getLatitude(), l.getLongitude(), Double.isNaN(h) ? "" : String.format(Locale.US, "%.1f", h), System.currentTimeMillis()));
+            markedAt = System.currentTimeMillis();
+            say("Punto marcado");
+        } catch (Exception ignored) { }
+    }
+
+    /** Metros recorridos en cada vertice. */
+    static double[] lengths(double[] r) {
+        double[] o = new double[r.length / 2];
+        for (int i = 1; i < o.length; i++) o[i] = o[i - 1] + metres(r[i * 2 - 2], r[i * 2 - 1], r[i * 2], r[i * 2 + 1]);
+        return o;
+    }
+
+    /** Metros desde la salida hasta aqui. Si la ruta pasa dos veces por el sitio, sigue desde donde ibas. */
+    static double progress(double[] r, double[] len, double lat, double lon, double prev) {
+        double kx = 111320 * Math.cos(Math.toRadians(lat)), ky = 110574, min = distanceTo(r, lat, lon), best = -1, cost = Double.MAX_VALUE;
+        for (int i = 0; i + 3 < r.length; i += 2) {
+            double ax = (r[i + 1] - lon) * kx, ay = (r[i] - lat) * ky, dx = (r[i + 3] - lon) * kx - ax, dy = (r[i + 2] - lat) * ky - ay, l2 = dx * dx + dy * dy;
+            double t = l2 == 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)), d = Math.hypot(ax + t * dx, ay + t * dy);
+            if (d > min + 25) continue;
+            double at = len[i / 2] + t * (len[i / 2 + 1] - len[i / 2]), c = d + (prev < 0 ? at * 1e-3 : Math.min(400, Math.abs(at - prev)) * .5 + Math.abs(at - prev) * 1e-3);
+            if (c < cost) { cost = c; best = at; }
+        }
+        return best;
+    }
+
+    private static String far(double m) { return m < 1000 ? Math.round(m / 10) * 10 + " m" : String.format(new Locale("es"), "%.1f km", m / 1000); }
 
     /** Distancia en metros del punto a la polilinea [lat,lon,lat,lon...]. */
     static double distanceTo(double[] r, double lat, double lon) {
@@ -436,16 +491,39 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         return PendingIntent.getService(this, code, new Intent(this, TrackService.class).setAction(a), PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** Lo que se ve con la pantalla bloqueada. Lleva distancias, nunca la posicion. */
     private Notification note() {
         String km = String.format(new Locale("es"), "%.2f km", dist / 1000);
+        List<String> t = new ArrayList<>();
+        int pct = -1;
+        if (following && doneAt >= 0 && along.length > 1) {
+            double tot = along[along.length - 1], left = Math.max(0, tot - doneAt);
+            pct = tot > 0 ? (int) Math.round(doneAt / tot * 1000) : -1;
+            t.add(deviation >= OFF_ROUTE * 1.6 ? "Fuera de la ruta, a " + far(deviation) : left < 30 ? "Has llegado" : "Quedan " + far(left));
+            for (int i = 0; i < cueAlong.length; i++) if (cueAlong[i] > doneAt + 5) { t.add("En " + far(cueAlong[i] - doneAt) + ", " + cueText[i]); break; }
+        } else if (following) t.add("Te aviso si te desvías");
+        if (markedAt > 0 && System.currentTimeMillis() - markedAt < 60_000) t.add("Punto marcado");
+        String title = recording ? (paused ? "En pausa, " : "Grabando, ") + km : "Siguiendo ruta";
         Notification.Builder b = new Notification.Builder(this, "rec").setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle(recording ? (paused ? "Grabación en pausa" : "Grabando ruta") : "Siguiendo ruta")
-                .setContentText(recording ? km : "Te aviso si te desvías")
-                .setColor(0xFFB3241A).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open());
-        if (recording) b.addAction(new Notification.Action.Builder(null, paused ? "Reanudar" : "Pausar",
-                act(paused ? "resume" : "pause", 1)).build());
-        else if (following) b.addAction(new Notification.Action.Builder(null, "Dejar de seguir", act("stopFollow", 2)).build()); // si se olvida, gasta la bateria
+                .setContentTitle(title).setContentText(t.isEmpty() ? (recording ? "Toca para abrir" : "") : String.join(". ", t))
+                .setStyle(new Notification.BigTextStyle().bigText(t.isEmpty() ? "Toca para abrir" : String.join("\n", t)))
+                .setVisibility(Notification.VISIBILITY_PUBLIC).setColor(0xFFB3241A).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open());
+        if (pct >= 0) b.setProgress(1000, Math.min(1000, pct), false);
+        if (recording && !paused) {
+            if (began == 0) began = start();
+            if (began > 0) b.setShowWhen(true).setWhen(began).setUsesChronometer(true);
+        }
+        if (recording) {
+            b.addAction(new Notification.Action.Builder(null, paused ? "Reanudar" : "Pausar", act(paused ? "resume" : "pause", 1)).build());
+            if (!paused && last != null) b.addAction(new Notification.Action.Builder(null, "Marcar punto", act("mark", 3)).build());
+        } else if (following) b.addAction(new Notification.Action.Builder(null, "Dejar de seguir", act("stopFollow", 2)).build()); // si se olvida, gasta la bateria
         return b.build();
+    }
+
+    private long start() {
+        try (InputStream in = new FileInputStream(new File(getFilesDir(), META))) {
+            return new JSONObject(new String(MainActivity.readAll(in, 100_000), StandardCharsets.UTF_8)).optLong("start", -1);
+        } catch (Exception e) { return -1; }
     }
 
     private void notifyNow() { getSystemService(NotificationManager.class).notify(1, note()); }

@@ -15,7 +15,7 @@ function steepPixels(d, z, y) { // d: tesela de alturas en RGBA. Devuelve la cap
 }
 let reliefLayer = null, steepLayer = null;
 function overlays() {
-  if (reliefLayer) reliefLayer.remove(); if (steepLayer) steepLayer.remove(); reliefLayer = steepLayer = null; $('#slg').hidden = !settings.steep;
+  drawFoot(); if (reliefLayer) reliefLayer.remove(); if (steepLayer) steepLayer.remove(); reliefLayer = steepLayer = null; $('#slg').hidden = !settings.steep;
   if (settings.relief) reliefLayer = L.tileLayer('https://servicios.idee.es/wmts/mdt?service=WMTS&request=GetTile&version=1.0.0&layer=Relieve&style=default&format=image/jpeg&tilematrixset=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}', { minZoom: 6, maxZoom: 19, maxNativeZoom: 16, className: 'relief', zIndex: 20, attribution: settings.layer === 'osm' || settings.layer === 'sendas' ? 'Relieve © IGN' : '' }).addTo(map);
   if (settings.steep) {
     const G = L.GridLayer.extend({ createTile(p, done) {
@@ -118,7 +118,7 @@ function outingItem(d) {
 async function opinions(r) {
   const ACTS2 = { 'Senderismo': 'hiking', 'Paseo': 'hiking', 'Trail running': 'hiking', 'Raquetas': 'snowshoeing,skitouring', 'Esquí de montaña': 'skitouring', 'Alpinismo': 'mountain_climbing,snow_ice_mixed', 'Vía ferrata': 'via_ferrata', 'BTT': 'mountain_biking' }, id = (/camptocamp\.org\/routes\/(\d+)/.exec(r.link || r.desc || '') || [])[1];
   const mineHtml = r.temp && r.fer ? '<p class="mut">Apunta la tuya con «¡La he hecho!» en su ficha.</p>' : r.temp ? '<p class="mut">Guarda la ruta para poder valorarla.</p>' : `<div class="stars" role="group" aria-label="Tu valoración">${[1, 2, 3, 4, 5].map(k => `<button data-s="${k}" aria-label="${k} de 5" class="${(r.stars || 0) >= k ? 'on' : ''}">★</button>`).join('')}</div><textarea id="rv" maxlength="1500" placeholder="Cómo fue, qué te gustó, qué avisarías" aria-label="Tu comentario">${esc(r.review || '')}</textarea><p class="small mut">Se guarda en tu móvil. Si compartes la ruta, tu opinión va con ella.</p>`;
-  dlg(`<div class="head"><div><h2>Opiniones</h2><span class="small mut">${esc(r.name)}</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div><h2 class="sub">La tuya</h2>${mineHtml}<h2 class="sub">${id ? 'De quien la ha hecho' : 'Salidas recientes por la zona'}</h2><div id="ops"><p class="mut">Buscando…</p></div>`);
+  dlg(`<div class="head"><div><h2>Opiniones</h2><span class="small mut">${esc(r.name)}</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div><h2 class="sub">La tuya</h2>${mineHtml}<h2 class="sub">${id ? 'De quien la ha hecho' : 'Salidas recientes por la zona'}</h2><div id="ops"><p class="mut">Buscando…</p></div><div id="comu"></div>`); comuBox($('#comu'), routeRef(r), r.name);
   if (!r.temp) {
     const put = () => { r.review = $('#rv') ? $('#rv').value.trim() : r.review; return putRoute(r); };
     D.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = +b.dataset.s; r.stars = r.stars === k ? 0 : k; put(); D.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', r.stars >= +x.dataset.s)); }); $('#rv').onchange = put; const seq0 = dseq; D.addEventListener('close', () => { if (dseq === seq0) put(); if (openRoute === r && tab === 'map') { const y = sheet.scrollTop; renderRoute(); sheet.scrollTop = y; } }, { once: true });

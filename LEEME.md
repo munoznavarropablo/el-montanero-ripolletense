@@ -30,6 +30,12 @@ Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajust
 - `app/src/main/assets/guias.js`: chapas y reuniones en los croquis, guía en PDF, favoritos, grados y brújula.
 - `app/src/main/assets/c2ctopo.js`: lista de croquis libres de Camptocamp (© sus autores, CC BY-SA 3.0). Las imágenes se bajan al abrirlas.
 - `app/src/main/assets/brillo.js`: iconos de los botones, cabecera con cielo, animaciones y efectos. No guarda datos.
+- `datretos.js`: cimas de los retos (Wikidata, CC0) y zonas de aludes (EAWS, CC0). `retos.js`: retos, meta del mes, huella y resumen del año.
+- `alud.js`: parte de aludes del Pirineo (ICGC, Aludes Aragón, Météo-France y Andorra, reunidos por EAWS en avalanche.report).
+- `relieve.js`, `tresde.js` y `cimasra.js`: alturas del terreno, ruta en 3D y cimas a la vista con la cámara.
+- `pulso.js` y `Pulse.java`: pulsómetro Bluetooth. Las pulsaciones no salen del móvil.
+- `grupo.js` y `Grupo.java`: posiciones del grupo, cifradas, por ntfy.sh. Los dos archivos tienen que cifrar igual.
+- `comu.js`: comunidad. Lee `comunidad.json` de la raíz del repositorio; no lo borres al copiar una versión nueva.
 - `app/src/main/assets/arranque.js`: último en cargarse, pone la app en marcha.
 - `app/src/main/assets/sources.js`: IGN, Camptocamp y Refuges.info.
 - `app/src/main/assets/crag.js`: ficha de sector, croquis, acceso, sol, diario y material.

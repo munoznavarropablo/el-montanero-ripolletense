@@ -118,7 +118,7 @@ function placeCard(p, dialog) {
   on('plgo', () => { N.openUri(`geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}(${encodeURIComponent(p.name || p.what)})`); }); on('plrt', out(() => leavePlan(() => routeTo([p.lat, p.lon])))); on('plwe', () => weather({ point: p.name || p.what, pts: [[p.lat, p.lon, p.ele ?? null, null, 0]] })); on('plph', () => photos(p.name || 'Fotos de los alrededores', [[p.lat, p.lon]], 1500));
   on('pltel', () => { N.openUri('tel:' + p.tel.replace(/[^\d+]/g, '')); }); on('plweb', () => { N.openUri(p.web || h.link); }); on('plall', () => { map.setView([p.lat, p.lon], Math.max(12, Math.min(13, map.getZoom())), { animate: false }); findTrails(); });
   on('plsh', () => N.shareText(`${[p.name || p.what, p.ele != null && `${num(p.ele)} m`].filter(Boolean).join(', ')}\n${p.lat}, ${p.lon}\nhttps://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=16/${p.lat}/${p.lon}`));
-  on('pcl', () => { if (climbed(p)) return ask('¿Quitarla de tus cimas?', `«${p.name}» dejará de contar en tu colección.`, 'Quitar', () => { cimas = cimas.filter(c => c.id !== p.id); save('cimas.json', cimas); repaintPeak(p); }); addPeaks([p], Date.now()); repaintPeak(p); party('¡Cima conquistada!', `${p.name}${p.ele ? `, ${num(p.ele)} m` : ''}`, medalRows(newMedals())); });
+  on('pcl', () => { if (climbed(p)) return ask('¿Quitarla de tus cimas?', `«${p.name}» dejará de contar en tu colección.`, 'Quitar', () => { cimas = cimas.filter(c => !samePk(c, p)); save('cimas.json', cimas); repaintPeak(p); }); addPeaks([p], Date.now()); repaintPeak(p); party('¡Cima conquistada!', `${p.name}${p.ele ? `, ${num(p.ele)} m` : ''}`, medalRows(newMedals())); });
   function repaintPeak(q) { const m = liveMk.get(q.id); if (m) { livePins.removeLayer(m); liveMk.delete(q.id); } paintLive(); if (!dialog && openPlace === q) renderPlace(); }
   root.querySelectorAll('[data-r]').forEach(b => b.onclick = out(() => leavePlan(() => openLive(rs[b.dataset.r].r))));
   if (h && h.id) hutComments(h, root);
@@ -143,8 +143,9 @@ async function openWall(p) { // la ficha completa de escalada, con sus vias
 
 // ---- Mis cimas ----
 let cimas = load('cimas.json', []); cimas = (Array.isArray(cimas) ? cimas : []).filter(c => okPt(c) && c.name);
-function climbed(p) { return p.k === 'C' && cimas.find(c => c.id === p.id); }
-function addPeaks(l, d, route) { const n = l.filter(p => p.name && !cimas.some(c => c.id === p.id)).map(p => ({ id: p.id, name: p.name, ele: p.ele ?? null, lat: p.lat, lon: p.lon, d, route })); if (n.length) { cimas = cimas.concat(n); save('cimas.json', cimas); } return n; }
+const samePk = (c, p) => c.id === p.id || (/^wd-/.test(c.id) || /^wd-/.test(p.id)) && Geo.dist([c.lat, c.lon], [p.lat, p.lon]) < 150; // las de los retos llevan otro numero
+function climbed(p) { return p.k === 'C' && cimas.find(c => samePk(c, p)); }
+function addPeaks(l, d, route) { const n = l.filter(p => p.name && !cimas.some(c => samePk(c, p))).map(p => ({ id: p.id, name: p.name, ele: p.ele ?? null, lat: p.lat, lon: p.lon, d, route })); if (n.length) { cimas = cimas.concat(n); save('cimas.json', cimas); } return n; }
 function peaksOf(r) { // cimas por las que pasa un recorrido, con lo que haya guardado en el movil
   const la = r.pts.map(p => p[0]), lo = r.pts.map(p => p[1]), mm = (v, f) => v.reduce((a, b) => f(a, b)), b = [mm(la, Math.min) - .001, mm(lo, Math.min) - .001, mm(la, Math.max) + .001, mm(lo, Math.max) + .001], g = lines(r.pts), seen = new Set();
   return cellKeys(b, 40).map(readCell).filter(Boolean).flatMap(c => c.p || []).filter(p => p.k === 'C' && p.name && !seen.has(p.id) && seen.add(p.id) && p.lat > b[0] && p.lat < b[2] && p.lon > b[1] && p.lon < b[3] && offLine(g, [p.lat, p.lon]) < 60).sort((a, z) => (z.ele || 0) - (a.ele || 0));

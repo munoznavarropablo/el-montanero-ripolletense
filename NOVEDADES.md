@@ -1,21 +1,25 @@
-La app cobra vida.
+La más grande hasta ahora.
 
-Más fácil de mirar
-- Cada botón lleva su icono.
-- La ficha de una ruta va por bloques: antes de salir, conócela mejor y compartir.
-- Botón grande para empezar a grabar.
-- Tu año mes a mes, en Guardado.
+¿Qué cima es esa?
+- Apunta con la cámara y salen los nombres de las montañas que ves. También en dibujo, sin cámara.
+- Al descargar el mapa de una ruta, queda lista para usar sin cobertura.
 
-Con movimiento
-- El cielo de Guardado cambia con la hora: amanecer, día, atardecer y noche. En invierno nieva y en otoño caen hojas.
-- Las cifras suben, los perfiles se dibujan solos y las pestañas se deslizan.
-- Pasa el dedo por el perfil: el gallo va contigo.
-- Sol, nubes, lluvia y rayos animados en El tiempo.
-- El modo noche se abre en círculo.
+Ruta en 3D
+- El relieve de verdad con tu ruta encima. Gírala con el dedo o deja que el gallo la vuele.
 
-Al grabar y seguir
-- El gallo camina hacia el próximo kilómetro y lo celebra al llegar.
-- Barra con lo que llevas de ruta y fiesta al terminarla.
+Aludes
+- El parte oficial de hoy y de mañana en las rutas del Pirineo, con altitud y orientación.
 
-¿Prefieres calma?
-- En Ajustes puedes quitar las animaciones. Si grabas con poca batería, se paran las que no cesan.
+Con tu gente
+- Tu grupo en directo: veos en el mapa y mandaos mensajes. Sin cuentas, con un código.
+- Comunidad: comentarios y croquis de quienes usan la app.
+
+Mientras andas
+- En la pantalla de bloqueo: lo que queda, el próximo cruce, pausa y marcar punto.
+- Pulsómetro Bluetooth, con tus zonas.
+
+Tus logros
+- Retos: tresmiles del Pirineo, dosmiles del Ripollès y techos de España.
+- Meta del mes, mapa de todo lo que has pisado y tu año en pantallas para compartir.
+
+La app te pedirá permiso de cámara y de Bluetooth solo cuando uses esas funciones.

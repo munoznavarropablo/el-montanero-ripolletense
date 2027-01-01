@@ -2,6 +2,7 @@ name: Publicar version
 on:
   push:
     branches: [main]
+    paths-ignore: [comunidad.json]
   workflow_dispatch:
 permissions:
   contents: write

@@ -68,12 +68,16 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     static final String[] SERVICES = {"https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://api.openbeta.io/", "https://brouter.de/brouter?",
             "https://api.open-meteo.com/v1/", "https://nominatim.openstreetmap.org/search?",
             "https://nco.ign.es/server/rest/services/", "https://api.camptocamp.org/", "https://www.refuges.info/api/",
-            "https://nominatim.openstreetmap.org/reverse?", "https://commons.wikimedia.org/w/api.php?"};
+            "https://nominatim.openstreetmap.org/reverse?", "https://commons.wikimedia.org/w/api.php?",
+            "https://static.avalanche.report/eaws_bulletins/", "https://ntfy.sh/mr", "https://raw.githubusercontent.com/munoznavarropablo/el-montanero-ripolletense/main/comunidad.json"};
     /** Resumen de un articulo en los idiomas que usan los mapas de por aqui. */
     static final String WIKI = "https://(es|ca|fr|en|eu|gl|it|de|pt|oc|an|ast)\\.wikipedia\\.org/api/rest_v1/page/summary/[^/?#]+";
-    static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3;
-    static final String UA = "ElMontaneroRipolletense/1.24 (Android; app personal de senderismo)";
+    static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3, REQ_CAM = 4, REQ_SHOT = 5, REQ_BT = 6;
+    static final String UA = "ElMontaneroRipolletense/1.25 (Android; app personal de senderismo)";
     private WebView printing;
+    private android.webkit.PermissionRequest camAsk;
+    private boolean looking;
+    private String pulseNext = "";
     static final String CRASH = "crash.txt", NAME = "[A-Za-z0-9_-]+\\.(json|jpg)";
     static final long TILE_LIFE = 30L * 24 * 3600 * 1000;
 
@@ -122,6 +126,16 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            /** La camara solo para la propia app y solo video: nunca el microfono. */
+            @Override public void onPermissionRequest(android.webkit.PermissionRequest r) {
+                runOnUiThread(() -> {
+                    boolean mine = HOST.equals(r.getOrigin().getHost()) && r.getResources().length == 1 && android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r.getResources()[0]);
+                    if (!mine) { r.deny(); return; }
+                    if (hasCamera()) { r.grant(r.getResources()); return; }
+                    camAsk = r;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAM);
+                });
+            }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) { return pickPhoto(cb, p); }
         });
         setContentView(web);
@@ -189,7 +203,28 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     @Override public void onProviderEnabled(String p) { }
     @Override public void onProviderDisabled(String p) { }
 
+    private boolean hasCamera() { return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED; }
+
+    private boolean hasBluetooth() {
+        return Build.VERSION.SDK_INT < 31 || checkSelfPermission("android.permission.BLUETOOTH_SCAN") == PackageManager.PERMISSION_GRANTED && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void pulseDo(String cmd) {
+        if (cmd.equals("scan")) Pulse.get(this).find();
+        else if (cmd.startsWith("go:")) Pulse.get(this).go(cmd.substring(3));
+        else Pulse.get(this).stop();
+    }
+
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == REQ_CAM && camAsk != null) {
+            if (hasCamera()) camAsk.grant(camAsk.getResources()); else camAsk.deny();
+            camAsk = null;
+        }
+        if (code == REQ_SHOT) {
+            if (hasCamera()) shoot();
+            else { if (chooser != null) chooser.onReceiveValue(null); chooser = null; js("toast('Sin permiso de cámara no se puede hacer la foto')"); }
+        }
+        if (code == REQ_BT) { if (hasBluetooth()) pulseDo(pulseNext); else js("App.pulse({st:'perm'})"); }
         if (code != REQ_LOC) return;
         listen();
         js("App.permission(" + hasLocation() + ")");
@@ -207,9 +242,16 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
 
     @Override public void onSensorChanged(SensorEvent e) {
         long now = SystemClock.elapsedRealtime();
-        if (now - headingAt < 200) return;
+        if (now - headingAt < (looking ? 40 : 200)) return;
         float[] m = new float[9], r = new float[9], o = new float[3];
         SensorManager.getRotationMatrixFromVector(m, e.values.length > 4 ? java.util.Arrays.copyOf(e.values, 4) : e.values); // algunos moviles mandan 5 y Android falla
+        if (looking) {
+            headingAt = now;
+            double[] k = gaze(m, getWindowManager().getDefaultDisplay().getRotation());
+            if (where != null) k[0] += new GeomagneticField((float) where.getLatitude(), (float) where.getLongitude(), 0f, System.currentTimeMillis()).getDeclination();
+            js(String.format(java.util.Locale.US, "App.look(%.1f,%.1f,%.1f)", (k[0] + 360) % 360, k[1], k[2]));
+            return;
+        }
         int x = SensorManager.AXIS_X, y = SensorManager.AXIS_Y;
         switch (getWindowManager().getDefaultDisplay().getRotation()) {
             case Surface.ROTATION_90: x = SensorManager.AXIS_Y; y = SensorManager.AXIS_MINUS_X; break;
@@ -226,6 +268,20 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         heading = h;
         headingAt = now;
         js("App.heading(" + Math.round(h) + ")");
+    }
+
+    /** Hacia donde mira la camara trasera: rumbo, inclinacion y giro, en grados. La matriz pasa de ejes del movil a este, norte y arriba. */
+    static double[] gaze(float[] m, int rotation) {
+        double fe = -m[2], fn = -m[5], fu = -m[8]; // la camara mira por detras de la pantalla
+        double rx = m[6], ry = m[7]; // cuanto suben los ejes X e Y del movil
+        double right, up;
+        switch (rotation) {
+            case Surface.ROTATION_90: right = -ry; up = rx; break;
+            case Surface.ROTATION_180: right = -rx; up = -ry; break;
+            case Surface.ROTATION_270: right = ry; up = -rx; break;
+            default: right = rx; up = ry; break;
+        }
+        return new double[]{Math.toDegrees(Math.atan2(fe, fn)), Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, fu)))), Math.toDegrees(Math.atan2(right, up))};
     }
 
     static float turn(float a, float b) { float d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
@@ -355,12 +411,9 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         try {
             Intent i;
             if (p.isCaptureEnabled()) {
-                photo = new File(Files.dir(this), "foto.jpg");
-                photo.delete();
-                Uri u = Files.uri("foto.jpg");
-                i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u);
-                i.setClipData(ClipData.newRawUri("", u));
-                i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                // Desde que la app pide la camara para las cimas, Android exige tenerla concedida tambien para abrir la app de fotos
+                if (!hasCamera()) { requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_SHOT); return true; }
+                return shoot();
             } else {
                 photo = null;
                 i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
@@ -371,6 +424,24 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             chooser = null;
             js("toast('No se ha podido abrir la cámara o la galería')");
             return false;
+        }
+    }
+
+    private boolean shoot() {
+        try {
+            photo = new File(Files.dir(this), "foto.jpg");
+            photo.delete();
+            Uri u = Files.uri("foto.jpg");
+            Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u);
+            i.setClipData(ClipData.newRawUri("", u));
+            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(i, REQ_PHOTO);
+            return true;
+        } catch (Exception e) {
+            if (chooser != null) chooser.onReceiveValue(null);
+            chooser = null;
+            js("toast('No se ha podido abrir la cámara')");
+            return true;
         }
     }
 
@@ -676,6 +747,70 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             } finally { c.disconnect(); }
         }
 
+        // ---- Cimas a la vista ----
+
+        @JavascriptInterface public void look(boolean on) {
+            runOnUiThread(() -> {
+                looking = on;
+                heading = -999;
+                Sensor s = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+                if (s == null) return;
+                sensors.unregisterListener(MainActivity.this);
+                sensors.registerListener(MainActivity.this, s, on ? SensorManager.SENSOR_DELAY_GAME : SensorManager.SENSOR_DELAY_UI);
+            });
+        }
+
+        private double fov;
+
+        /** Grados que abarca el lado largo de la camara trasera; 0 si no se sabe. */
+        @JavascriptInterface public double camFov() {
+            if (fov > 0) return fov;
+            try {
+                android.hardware.camera2.CameraManager cm = (android.hardware.camera2.CameraManager) getSystemService(CAMERA_SERVICE);
+                for (String id : cm.getCameraIdList()) {
+                    android.hardware.camera2.CameraCharacteristics c = cm.getCameraCharacteristics(id);
+                    Integer side = c.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING);
+                    android.util.SizeF z = c.get(android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                    float[] f = c.get(android.hardware.camera2.CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                    if (side == null || side != android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK || z == null || f == null || f.length == 0) continue;
+                    double v = Math.toDegrees(2 * Math.atan(Math.max(z.getWidth(), z.getHeight()) / 2 / f[0]));
+                    if (v > 40 && v < 90) fov = v;
+                    break;
+                }
+            } catch (Exception ignored) { }
+            return fov;
+        }
+
+        // ---- Pulsometro ----
+
+        @JavascriptInterface public void pulse(String cmd) {
+            Pulse.ear = o -> js("App.pulse(" + o + ")");
+            runOnUiThread(() -> {
+                if (cmd.equals("stop") || hasBluetooth()) { pulseDo(cmd); return; }
+                pulseNext = cmd;
+                requestPermissions(new String[]{"android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"}, REQ_BT);
+            });
+        }
+
+        @JavascriptInterface public String pulseLog() { return own(Pulse.LOG); }
+
+        private String own(String name) {
+            try (InputStream in = new FileInputStream(new File(getFilesDir(), name))) { return new String(readAll(in, 20_000_000), StandardCharsets.UTF_8); } catch (Exception e) { return ""; }
+        }
+
+        // ---- Grupo y puntos marcados desde el aviso ----
+
+        @JavascriptInterface public void group(String json) { getSharedPreferences("app", MODE_PRIVATE).edit().putString("group", json).apply(); }
+
+        /** Los puntos se entregan una vez. */
+        @JavascriptInterface public String marks() {
+            File f = new File(getFilesDir(), TrackService.MARKS);
+            if (!f.exists()) return "";
+            String s = own(TrackService.MARKS);
+            f.delete();
+            return s;
+        }
+
         @JavascriptInterface public void clearCrash() { new File(getFilesDir(), CRASH).delete(); }
 
         @JavascriptInterface public void backup(String name) {
@@ -813,7 +948,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         /** Consulta un servicio de datos abiertos. El resultado se recoge con takeHttp. */
         @JavascriptInterface public void post(int id, String url, String type, String body) {
             new Thread(() -> {
-                String out = "";
+                String out = url.startsWith("https://ntfy.sh/") ? "ERR" : ""; // ahi una respuesta vacia es que no hay mensajes
                 HttpURLConnection c = null;
                 try {
                     boolean ok = false;

@@ -9,7 +9,7 @@ function dusk(lat, lon, from = Date.now()) {
 }
 // ---- Linea de bateria y luz mientras grabas ----
 function power() {
-  const s = rec.state, l = rec.pts[rec.pts.length - 1], o = []; if (!s.meta) return '';
+  const s = rec.state, l = rec.pts[rec.pts.length - 1], o = []; if (!s.meta) return ''; if (pulseLive()) o.push(pulseLive());
   if (s.bat > 0) {
     const used = (s.meta.bat || 0) - s.bat, h = (Date.now() - s.meta.start) / 36e5; let x = `Batería ${s.bat} %`;
     if (s.chg) x += ', cargando'; else if (s.meta.bat && used >= 3 && h > .4) x += `, para unas ${num(Math.min(99, s.bat / (used / h)))} h más`;
