@@ -72,7 +72,8 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     /** Resumen de un articulo en los idiomas que usan los mapas de por aqui. */
     static final String WIKI = "https://(es|ca|fr|en|eu|gl|it|de|pt|oc|an|ast)\\.wikipedia\\.org/api/rest_v1/page/summary/[^/?#]+";
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3;
-    static final String UA = "ElMontaneroRipolletense/1.22 (Android; app personal de senderismo)";
+    static final String UA = "ElMontaneroRipolletense/1.23 (Android; app personal de senderismo)";
+    private WebView printing;
     static final String CRASH = "crash.txt", NAME = "[A-Za-z0-9_-]+\\.(json|jpg)";
     static final long TILE_LIFE = 30L * 24 * 3600 * 1000;
 
@@ -765,6 +766,31 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         /** Imagen JPEG en base64. */
         @JavascriptInterface public boolean sharePicture(String name, String b64) {
             try { return share(name, ".jpg", "image/jpeg", java.util.Base64.getDecoder().decode(b64)); } catch (Exception e) { return false; }
+        }
+
+        /** Abre la impresora del telefono, que tambien guarda en PDF. La pagina es nuestra y va sin scripts. */
+        @JavascriptInterface public boolean printHtml(String name, String html) {
+            runOnUiThread(() -> {
+                try {
+                    WebView w = new WebView(MainActivity.this);
+                    w.getSettings().setJavaScriptEnabled(false);
+                    w.getSettings().setBlockNetworkLoads(true);
+                    w.setWebViewClient(new WebViewClient() {
+                        private boolean sent;
+                        @Override public void onPageFinished(WebView v, String url) {
+                            if (sent || isFinishing()) return;
+                            sent = true;
+                            try {
+                                getSystemService(android.print.PrintManager.class).print(name, v.createPrintDocumentAdapter(name),
+                                        new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build());
+                            } catch (Exception e) { js("toast('No se ha podido crear la guía')"); }
+                        }
+                    });
+                    printing = w; // si no se guarda, Android la borra a media impresion
+                    w.loadDataWithBaseURL("https://montanero.app.local/", html, "text/html", "UTF-8", null);
+                } catch (Exception e) { js("toast('No se ha podido crear la guía')"); }
+            });
+            return true;
         }
 
         private boolean share(String name, String ext, String type, String text) { return share(name, ext, type, text.getBytes(StandardCharsets.UTF_8)); }

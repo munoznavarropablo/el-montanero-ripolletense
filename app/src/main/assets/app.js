@@ -329,7 +329,7 @@ function renderRoute() {
   foundPins.clearLayers();
   const r = openRoute, s = r.stats || (r.stats = Geo.stats(r.pts)), el = s.max != null, est = !s.time;
   sheet.hidden = false; sheet.scrollTop = 0;
-  sheet.innerHTML = `<div class="head"><div><h2>${esc(r.name)}</h2><span class="small mut">${esc([r.act, r.diff, r.temp ? '' : day(r.date)].filter(Boolean).join(', '))}</span></div><button class="x" id="close" aria-label="Cerrar">${X}</button></div>
+  sheet.innerHTML = `<div class="head"><div><h2>${esc(r.name)}</h2><span class="small mut">${esc([r.act, r.diff, r.temp ? '' : day(r.date)].filter(Boolean).join(', '))}</span></div>${r.temp ? '' : favBtn('r', r.id)}<button class="x" id="close" aria-label="Cerrar">${X}</button></div>
     <div class="nums">${cell(km(s.dist), 'km', 'Distancia')}${el ? cell('+' + num(s.up), 'm', 'Subida') + cell('−' + num(s.down), 'm', 'Bajada') : ''}${cell(hm(est ? Geo.estimate(s) : s.time), '', est ? 'Tiempo estimado' : 'Tiempo total')}${est ? '' : cell(hm(s.moving), '', 'En marcha')}${el ? cell(num(s.max), 'm', 'Altitud máxima') : ''}</div>
     <p class="small" style="margin:0">${esc(traits(r))}</p><div class="row">${r.temp ? '<button class="b" id="keep">Guardar</button>' : ''}<button class="b go" id="fol">Seguir ruta</button></div>
     ${el ? `<svg id="prof"></svg><div id="read">Desliza el dedo por el perfil</div><div class="leg">${SLOPE.map(s => `<span><i style="background:${s[1]}"></i>${s[2]}</span>`).join('')}</div><label class="chk sl"><input type="checkbox" id="slm"${settings.slopeLine ? ' checked' : ''}> Pintar estos colores en el mapa</label>${splits(r)}${climbBox(r)}` : '<div class="row"><button class="b" id="ele">Calcular desnivel</button></div>'}
@@ -344,7 +344,7 @@ function renderRoute() {
   if ($('#rlink')) $('#rlink').onclick = () => { N.openUri(r.link); };
   if ($('#slm')) $('#slm').onchange = e => { settings.slopeLine = e.target.checked; keep(); drawRoute(r, false); };
   $('#play').onclick = () => playRoute(r); $('#ops0').onclick = () => opinions(r); $('#pho').onclick = () => routePhotos(r);
-  $('#rway').onclick = () => showWay(r); $('#rbus').onclick = () => transit(r); if (!r.temp) { $('#rcut').onclick = () => editTrack(r); $('#rjoin').onclick = () => mergeWith(r); } $('#rpoi').onclick = () => alongRoute(r); if (!r.temp) $('#card').onclick = () => routeCard(r);
+  if (!r.temp) wireFav(sheet, { src: 'r', ref: r.id, n: r.name, a: [r.pts[0][0], r.pts[0][1]] }); $('#rway').onclick = () => showWay(r); $('#rbus').onclick = () => transit(r); if (!r.temp) { $('#rcut').onclick = () => editTrack(r); $('#rjoin').onclick = () => mergeWith(r); } $('#rpoi').onclick = () => alongRoute(r); if (!r.temp) $('#card').onclick = () => routeCard(r);
   $('#gost').onclick = () => { const a = r.pts[0]; N.openUri(`geo:${a[0]},${a[1]}?q=${a[0]},${a[1]}`); };
   $('#wea').onclick = () => weather(r); $('#tsal').onclick = () => planRoute(r); $('#tpl').onclick = () => trip(r);
   if (!r.temp) $('#cadd').onclick = () => condAdd('route', c => { (r.cond = r.cond || []).push(c); D.close(); if (putRoute(r)) { renderRoute(); toast('Estado apuntado'); } });

@@ -296,3 +296,11 @@ dialog .pick.hot,.night dialog .pick.hot{background:var(--mark)}dialog .pick.hot
 .cutr{display:flex;align-items:center;gap:8px;margin:4px 0}.cutr span{width:48px;font-weight:600}.cutr input{flex:1;min-width:0;height:44px;padding:0;border:0;background:none;accent-color:var(--mark)}.cutr .b{flex:none;width:44px;min-height:44px;padding:0}.b[disabled]{opacity:.45}
 .night .firm,.night .clb>i,.night .prog{border-color:#6b5c48}
 #stage:has(#follow:not([hidden]))~#toast{top:134px}
+
+/* ---- 1.23: guias ---- */
+.fav svg path{fill:none}.fav.on{color:#c97f00}.fav.on svg path{fill:#f0ae35;stroke:var(--ink)}.fav+.x{margin-left:0}
+#tk{margin:8px 0 2px}#tk button{display:inline-flex;align-items:center;gap:6px}.leg svg{flex:none}
+.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.cgrid button{text-align:left;border:2.5px solid var(--ink);border-radius:11px;overflow:hidden;background:var(--card)}.cgrid img{width:100%;height:120px;object-fit:cover;display:block;margin:0;border:0;border-radius:0}.cgrid span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;line-height:1.3;padding:6px 8px;color:var(--ink)}
+.strip [data-cc] img{height:100%;width:auto;min-width:96px;object-fit:cover;display:block}
+.gt{width:100%;border-collapse:collapse;margin:10px 0}.gt th{text-align:left;font-size:13px;color:var(--mut);padding:4px 6px}.gt td{padding:5px 6px;border-top:1px solid var(--line);font:600 19px BC}.gt tr.on td{background:#f0ae3555}
+.cmp{display:grid;place-items:center;margin:14px 0 4px}.cmp svg{width:210px;height:210px;transition:transform .25s linear}.cmd{font:400 46px/1 Rancho;text-align:center;color:var(--mark);margin:6px 0}.night .cmd{color:#ff8a72}.cr button{font-weight:600}

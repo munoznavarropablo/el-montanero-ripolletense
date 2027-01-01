@@ -1,26 +1,19 @@
-Lo que los usuarios de otras apps llevan años pidiendo.
+La actualización de los croquis.
 
-Retoca tus rutas
-- Recorta el principio o el final, quita un rodeo o parte la ruta en dos. La original se guarda.
-- Une etapas o grabaciones partidas en una sola ruta.
-- ¿Se quedó grabando en el coche? La app lo nota y te ofrece quitar ese trozo.
+Croquis
+- 199 croquis nuevos, libres y con su autor: Montserrat, Montrebei, Terradets, Vilanova de Meià, Riglos, Agüero, Panticosa, Peña Rueba y más.
+- Guarda el sector y los croquis se quedan en el móvil, sin cobertura.
+- En los tuyos, marca chapas, pitones, reuniones, rápeles y puntos de ojo sobre la línea.
+- Reseña de la vía dentro de la app, con sus fotos.
 
-Guía en los cruces
-- Al seguir una ruta te dice dónde girar, también por voz y con la pantalla apagada.
-- Toca la barra de arriba: perfil con tu posición, subidas que quedan y próximos cruces.
+Tu guía en PDF
+- Junta tus sectores en un PDF con croquis, vías y grados, para imprimir o pasar.
 
-Antes de salir
-- Firme y cruces: cuánto es sendero, pista o asfalto, y qué trozos constan como privados.
-- Transporte público en la salida y la llegada.
-- Mantén pulsado el mapa: rutas que pasan por ese punto.
-
-Despistes
-- Avisa si sigues en pausa y ya andas, si llevas rato parado o si vas en coche.
-
-Privacidad
-- Al compartir puedes esconder la salida, la llegada y las horas.
+Sectores
+- Brújula: una flecha y los metros que faltan hasta el pie de vía.
+- Quién equipó el sector y cómo ayudar a reequipar.
+- ¿Algo está mal? Corrígelo desde la ficha.
 
 Además
-- Tiempo y media con paradas o sin ellas: toca los datos al grabar.
-- Filtros por año, distancia y cercanía.
-- Cada dificultad explica qué quiere decir.
+- Favoritos con la estrella: los tienes en «Buscar».
+- Tabla de grados: francés, americano y UIAA.
