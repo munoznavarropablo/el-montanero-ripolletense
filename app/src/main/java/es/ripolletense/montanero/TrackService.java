@@ -74,6 +74,9 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
     private boolean stillSaid, fastSaid, onFoot;
     private Location pausedAt, stillRef;
     private boolean pauseSaid;
+    private Sonido snd;
+    private boolean arrived;
+    private double atStart = -1;
 
     static void clear(Context c) {
         synchronized (points) { points.clear(); }
@@ -124,6 +127,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         nm.createNotificationChannel(al);
         wake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "montanero:track");
         wake.setReferenceCounted(false);
+        snd = new Sonido(this);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
@@ -153,8 +157,8 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
                 }
                 if (a.equals("restore")) loadRoute();
                 break;
-            case "pause": paused = true; last = null; pausedAt = null; pauseSaid = false; getSystemService(NotificationManager.class).cancel(6); break;
-            case "resume": paused = false; last = null; seg++; stillSince = 0; stillSaid = false; getSystemService(NotificationManager.class).cancel(6); break;
+            case "pause": if (!paused) snd.play("pausa"); paused = true; last = null; pausedAt = null; pauseSaid = false; getSystemService(NotificationManager.class).cancel(6); break;
+            case "resume": if (paused) snd.play("sigue"); paused = false; last = null; seg++; stillSince = 0; stillSaid = false; getSystemService(NotificationManager.class).cancel(6); break;
             case "stopRec": getSystemService(NotificationManager.class).cancel(6); recording = false; paused = false; prefs().edit().putBoolean("rec", false).apply(); break;
             case "mark": mark(); break;
             case "follow": loadRoute(); break;
@@ -168,7 +172,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         }
         prefs().edit().putBoolean("paused", recording && paused).apply();
         if (!recording && !following) { stopSelf(); return START_NOT_STICKY; }
-        if (tts == null && voice()) tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS && tts != null) tts.setLanguage(new Locale("es", "ES")); });
+        if (tts == null && voice()) tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS && tts != null) tune(); });
         if (!listen()) { lost(); stopSelf(); return START_NOT_STICKY; }
         notifyNow();
         return START_STICKY;
@@ -214,7 +218,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             following = route.length >= 4;
             offCount = 0; lastAlert = 0;
             boolean same = loadCues(new JSONObject(sb.toString()));
-            if (!same) { joined = false; doneAt = -1; }
+            if (!same) { joined = false; doneAt = -1; arrived = false; atStart = -1; }
             along = lengths(route);
             cueAlong = new double[cues.length];
             double p = -1;
@@ -262,7 +266,17 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         if (i < 0) return;
         cue = i + 1; saidAt = cues[i];
         long d = Math.round(metres(cues[i][0], cues[i][1], l.getLatitude(), l.getLongitude()) / 10) * 10;
-        say(d < 20 ? "Ahora, " + cueText[i] : "En " + d + " metros, " + cueText[i]);
+        say(d < 20 ? "Ahora, " + cueText[i] : "En " + d + " metros, " + cueText[i], turn(cueText[i]));
+    }
+
+    /** Al llegar al final, una sola vez y habiendo hecho al menos media ruta: en las circulares la salida es la llegada. */
+    private void checkEnd() {
+        if (along.length < 2 || doneAt < 0) return;
+        double tot = along[along.length - 1];
+        if (atStart < 0) atStart = doneAt;
+        if (arrived || tot < 300 || tot - doneAt > 35 || atStart > tot * .7) return;
+        arrived = true;
+        say("Has llegado al final de la ruta", "llegada");
     }
 
     private boolean footAct() {
@@ -272,7 +286,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
     }
 
     private void hint(String title, String text) {
-        say(title);
+        say(title, "aviso");
         getSystemService(NotificationManager.class).notify(6, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title).setContentText(text).setColor(0xFFB3241A).setContentIntent(open()).setAutoCancel(true).build());
     }
@@ -309,7 +323,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         int b = battery(this);
         if (b <= 0 || b > 15 || charging(this)) return;
         batteryLow = true;
-        say("Te queda poca batería");
+        say("Te queda poca batería", "aviso");
         getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("Queda un " + b + " % de batería").setContentText("Guarda algo para una llamada de emergencia")
                 .setColor(0xFFB3241A).setContentIntent(open()).setAutoCancel(true).build());
@@ -317,7 +331,39 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
 
     private boolean voice() { return prefs().getBoolean("voice", false); }
 
-    private void say(String text) { if (tts != null && voice()) tts.speak(text, TextToSpeech.QUEUE_ADD, null, "aviso"); }
+    private void say(String text) { say(text, null); }
+
+    /** Primero la senal, que se entiende sin escuchar, y detras la frase. */
+    private void say(String text, String sound) {
+        boolean rang = sound != null && snd.play(sound);
+        if (tts == null || !voice()) return;
+        long wait = !rang ? 0 : sound.equals("desvio") || sound.equals("llegada") ? 1250 : 600;
+        if (wait > 0) tts.playSilentUtterance(wait, TextToSpeech.QUEUE_ADD, "pausa");
+        tts.speak(text, TextToSpeech.QUEUE_ADD, null, "aviso");
+        snd.hold(wait + 1200 + text.length() * 75L);
+    }
+
+    /** La mejor voz en espanol que haya instalada y que no necesite conexion. */
+    private void tune() {
+        tts.setLanguage(new Locale("es", "ES"));
+        try {
+            tts.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            android.speech.tts.Voice best = tts.getVoice();
+            if (tts.getVoices() != null) for (android.speech.tts.Voice v : tts.getVoices()) {
+                if (v.isNetworkConnectionRequired() || !v.getLocale().getLanguage().equals("es") || !v.getLocale().getCountry().equals("ES")) continue;
+                if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                if (best == null || !"ES".equals(best.getLocale().getCountry()) || v.getQuality() > best.getQuality()) best = v;
+            }
+            if (best != null) tts.setVoice(best);
+        } catch (Exception ignored) { } // algunos motores no dejan elegir: vale la que traen
+    }
+
+    /** La senal de un cruce segun lo que diga su texto. */
+    static String turn(String t) {
+        String s = t.toLowerCase(Locale.ROOT);
+        return s.contains("izquierda") ? "izquierda" : s.contains("derecha") ? "derecha" : "cruce";
+    }
 
     private boolean listen() {
         if (running) return true;
@@ -336,6 +382,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         lm.removeNmeaListener(this);
         if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }
         if (wake.isHeld()) wake.release();
+        snd.close();
         running = false;
         getSystemService(NotificationManager.class).cancel(5);
     }
@@ -367,7 +414,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
             if (d / dt > 80) return; // salto imposible del GPS
             if ((int) ((dist + d) / 1000) > (int) (dist / 1000)) {
                 int k = (int) ((dist + d) / 1000);
-                say(k == 1 ? "Un kilómetro" : k + " kilómetros");
+                say(k == 1 ? "Un kilómetro" : k + " kilómetros", "km");
             }
             dist += d;
             if (stillRef == null || metres(stillRef.getLatitude(), stillRef.getLongitude(), l.getLatitude(), l.getLongitude()) > 60) { stillRef = l; stillSince = 0; stillSaid = false; } // el baile del GPS no cuenta como andar
@@ -406,18 +453,19 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         float acc = l.hasAccuracy() ? l.getAccuracy() : 0;
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (min < OFF_ROUTE + acc) {
-            if (offCount >= (eco() ? 2 : 4)) { nm.cancel(2); say("Has vuelto a la ruta"); }
+            if (offCount >= (eco() ? 2 : 4)) { nm.cancel(2); say("Has vuelto a la ruta", "vuelta"); }
             offCount = 0;
             joined = true;
             doneAt = progress(route, along, l.getLatitude(), l.getLongitude(), doneAt);
             checkCues(l, acc);
+            checkEnd();
             if (!recording && SystemClock.elapsedRealtime() - lastNote > 8000) { lastNote = SystemClock.elapsedRealtime(); notifyNow(); }
             return;
         }
         long now = SystemClock.elapsedRealtime();
         if (++offCount >= (eco() ? 2 : 4) && (lastAlert == 0 || (joined && now - lastAlert > 60000))) { // camino del inicio basta con decirlo una vez
             lastAlert = now;
-            say(joined ? "Te has desviado de la ruta" : "Aún no estás en la ruta");
+            say(joined ? "Te has desviado de la ruta" : "Aún no estás en la ruta", joined ? "desvio" : "aviso");
             nm.notify(2, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)
                     .setContentTitle(joined ? "Te has desviado de la ruta" : "Aún no estás en la ruta")
                     .setContentText("La tienes a " + (min < 1000 ? Math.round(min) + " m" : String.format(new Locale("es"), "%.1f km", min / 1000)))
@@ -439,7 +487,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
         try (FileWriter w = new FileWriter(new File(getFilesDir(), MARKS), true)) {
             w.write(String.format(Locale.US, "%.6f,%.6f,%s,%d%n", l.getLatitude(), l.getLongitude(), Double.isNaN(h) ? "" : String.format(Locale.US, "%.1f", h), System.currentTimeMillis()));
             markedAt = System.currentTimeMillis();
-            say("Punto marcado");
+            say("Punto marcado", "aviso");
         } catch (Exception ignored) { }
     }
 
@@ -534,7 +582,7 @@ public class TrackService extends Service implements LocationListener, OnNmeaMes
 
     @Override public void onProviderDisabled(String p) {
         if (!recording && !following) return;
-        say("El GPS está apagado");
+        say("El GPS está apagado", "aviso");
         getSystemService(NotificationManager.class).notify(5, new Notification.Builder(this, "off").setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("El GPS está apagado").setContentText(recording ? "No se está grabando. Enciende la ubicación." : "No puedo avisarte si te desvías.")
                 .setColor(0xFFB3241A).setContentIntent(open()).setAutoCancel(true).build());

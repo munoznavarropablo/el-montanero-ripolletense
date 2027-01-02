@@ -12,6 +12,7 @@ function setup() {
   const s = phone(), row = (ok, t, d, b) => `<div class="ck ${ok ? 'ok' : 'no'}"><i>${ok ? '✓' : '!'}</i><div><b>${t}</b><span>${d}</span></div>${b && !ok ? `<button class="b" data-s="${b}">Arreglar</button>` : ''}</div>`, bad = errorLog.list().length || N.crash();
   dlg(`<div class="head"><div><h2>Ajustes</h2><span class="small mut">Versión ${esc(s.version)}</span></div><button class="x" data-x aria-label="Cerrar">${X}</button></div>
     <label class="chk"><input type="checkbox" id="sNight"${settings.night ? ' checked' : ''}> Modo noche</label><label class="chk"><input type="checkbox" id="sVoice"${settings.voice ? ' checked' : ''}> Avisos por voz</label><label class="chk"><input type="checkbox" id="sAnim"${settings.calm ? '' : ' checked'}> Animaciones y efectos</label>
+    <div class="row" style="margin-top:0"><button class="b" id="sSnd">Sonidos</button></div>
     <h2 class="sub">¿Está listo para grabar?</h2>
     ${row(s.loc, 'Ubicación precisa', s.loc ? 'Permitida' : 'Sin ella no se puede grabar', 'loc')}${row(s.gps, 'GPS', s.gps ? 'Encendido' : 'Está apagado', 'gps')}${row(s.notif, 'Avisos', s.notif ? 'Permitidos' : 'No verás si te desvías de la ruta', 'notif')}${row(s.battery, 'Batería sin restricciones', s.battery ? 'Puede grabar con la pantalla apagada' : 'Android podría cortar la grabación', 'battery')}${s.saver ? row(false, 'Ahorro de batería del móvil', 'Está puesto: puede cortar el GPS con la pantalla apagada. Quítalo antes de salir.', '') : ''}
     ${xiaomi(s) ? '<div class="ck"><i>?</i><div><b>Inicio automático</b><span>Tu móvil es Xiaomi: actívalo para que no cierre la app. No puedo comprobar si ya lo está.</span></div><button class="b" data-s="autostart">Abrir</button></div>' : ''}
@@ -21,7 +22,7 @@ function setup() {
   const on = bindIn(D);
   $('#sNight').onchange = e => { settings.night = e.target.checked; keep(); nightFx(e.target); }; $('#sAnim').onchange = e => { settings.calm = !e.target.checked; keep(); setCalm(); }; $('#sVoice').onchange = e => { settings.voice = e.target.checked; keep(); N.setVoice(settings.voice); };
   D.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (k === 'loc') { afterPerm = setup; N.askLocation(); } else N.openSettings(k); });
-  on('sUpd', () => { toast('Comprobando…'); N.checkUpdate(true); }); on('sNet', testNet); on('sBak', () => { toast('Preparando la copia…'); N.backup(`El Montañero Ripolletense ${ymd()}`); }); on('sRes', () => N.pickGpx());
+  on('sSnd', soundSetup); on('sUpd', () => { toast('Comprobando…'); N.checkUpdate(true); }); on('sNet', testNet); on('sBak', () => { toast('Preparando la copia…'); N.backup(`El Montañero Ripolletense ${ymd()}`); }); on('sRes', () => N.pickGpx());
   on('sRep', () => N.shareText(report())); on('sClr', () => { errorLog.clear(); N.clearCrash(); setup(); });
 }
 async function testNet() {

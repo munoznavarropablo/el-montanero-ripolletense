@@ -47,7 +47,7 @@ public class Files extends ContentProvider {
 
     @Override public String getType(Uri u) {
         String n = String.valueOf(u.getLastPathSegment());
-        return n.endsWith(".gpx") ? "application/gpx+xml" : n.endsWith(".json") ? "application/json" : n.endsWith(".zip") ? "application/zip" : n.endsWith(".apk") ? "application/vnd.android.package-archive" : "image/jpeg";
+        return n.endsWith(".gpx") ? "application/gpx+xml" : n.endsWith(".json") ? "application/json" : n.endsWith(".zip") ? "application/zip" : n.endsWith(".apk") ? "application/vnd.android.package-archive" : n.endsWith(".mp4") ? "video/mp4" : n.endsWith(".webm") ? "video/webm" : "image/jpeg";
     }
 
     @Override public Uri insert(Uri u, ContentValues v) { return null; }

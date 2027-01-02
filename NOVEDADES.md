@@ -1,25 +1,18 @@
-La más grande hasta ahora.
+Ahora la app suena y el monte se ve en 3D.
 
-¿Qué cima es esa?
-- Apunta con la cámara y salen los nombres de las montañas que ves. También en dibujo, sin cámara.
-- Al descargar el mapa de una ruta, queda lista para usar sin cobertura.
+El mapa en 3D
+- Botón «3D» en el mapa: la zona que estás viendo, con cimas, refugios y rutas. Toca un nombre para abrir su ficha.
+- Toca el terreno y te dice altitud, pendiente, orientación y a qué horas le da el sol.
+- Sol: mueve la hora y mira cómo avanzan las sombras de los montes. También desde cada sector de escalada y cada ferrata.
+- Nieve a la cota que quieras, colores de pendiente y de noche, estrellas.
+- Vídeo: el gallo vuela tu ruta y sale un vídeo vertical con música, listo para compartir. También hay captura.
 
-Ruta en 3D
-- El relieve de verdad con tu ruta encima. Gírala con el dedo o deja que el gallo la vuele.
+Sonido
+- 40 sonidos propios: toques, xilófono, corneta, pájaros, viento… y el gallo canta una vez al día.
+- Avisos en ruta que se entienden sin mirar: dos silbidos que bajan, izquierda; dos que suben, derecha. Suenan con la pantalla apagada y bajan la música un momento.
+- Con el móvil en silencio, callada. Todo se cambia en Ajustes > Sonidos.
 
-Aludes
-- El parte oficial de hoy y de mañana en las rutas del Pirineo, con altitud y orientación.
-
-Con tu gente
-- Tu grupo en directo: veos en el mapa y mandaos mensajes. Sin cuentas, con un código.
-- Comunidad: comentarios y croquis de quienes usan la app.
-
-Mientras andas
-- En la pantalla de bloqueo: lo que queda, el próximo cruce, pausa y marcar punto.
-- Pulsómetro Bluetooth, con tus zonas.
-
-Tus logros
-- Retos: tresmiles del Pirineo, dosmiles del Ripollès y techos de España.
-- Meta del mes, mapa de todo lo que has pisado y tu año en pantallas para compartir.
-
-La app te pedirá permiso de cámara y de Bluetooth solo cuando uses esas funciones.
+Más vida
+- El tiempo que hace, encima del mapa. Si llueve o nieva, lo verás caer.
+- Mapa «Estilo cartel», en el botón de capas.
+- En Guardado, cambia de pestaña deslizando el dedo. Y toca tus medallas.

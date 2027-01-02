@@ -12,7 +12,7 @@ const X = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>';
 const opts = (l, v) => l.map(o => `<option${o === v ? ' selected' : ''}>${o}</option>`).join('');
 const cell = (v, u, l) => `<div><b>${v}${u ? `<small>${u}</small>` : ''}</b><span>${l}</span></div>`;
 
-let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.toggle('busy', /…$/.test(m)); try { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch { } t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3600); }
+let tt; function toast(m) { if (window.arrancada) toastSound(m); const t = $('#toast'); t.textContent = m; t.classList.toggle('busy', /…$/.test(m)); try { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch { } t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3600); }
 
 // ---------- Datos guardados ----------
 const load = (f, d) => { const s = N.read(f); if (!s) return d; try { return JSON.parse(s) ?? d; } catch { if (/^[a-z]+\.json$/.test(f)) N.write(f.replace('.json', '_roto.json'), s); return d; } }; // un archivo danado se aparta, no se pisa
@@ -100,8 +100,10 @@ $('#bLocate').onclick = () => needGps(() => { setChase(true); if (!pos) toast('B
 $('#bLayers').onclick = () => {
   dlg(`<h2>Mapa</h2>${Object.entries(LAYERS).map(([k, l]) => `<button class="lay${k === settings.layer ? ' on' : ''}" data-l="${k}"><i>${l.u.map(u => `<img src="${esc(tileUrl(u, 14, 8283, 6103))}" alt="">`).join('')}</i><div><b>${l.n}</b><span>${l.d}</span></div></button>`).join('')}
   <h2 class="sub">Añadir encima</h2>${OVER.map(([k, n, d]) => `<label class="chk ov"><input type="checkbox" data-ov="${k}"${settings[k] ? ' checked' : ''}><span><b>${n}</b><br><span class="small mut">${d}</span></span></label>`).join('')}
+  <label class="chk ov"><input type="checkbox" id="lpo"${settings.poster ? ' checked' : ''}><span><b>Estilo cartel</b><br><span class="small mut">Colores cálidos, como los carteles antiguos de montaña.</span></span></label><div class="row"><button class="b" id="l3m">Ver esta zona en 3D</button></div>
   <h2 class="sub">Ver en el mapa</h2><div class="lvs">${[['T', ['Rutas', '#b3241a', '<path d="M5 19q9-2 4-7t6-7"/><circle cx="17" cy="5" r="2"/>']]].concat(Object.entries(LIVE)).map(([k, v]) => `<button data-lv="${k}" aria-pressed="${liveOn(k)}" class="${liveOn(k) ? '' : 'off'}"><i class="lvi" style="background:${v[1]}"><svg viewBox="0 0 24 24">${v[2]}</svg></i>${v[0]}</button>`).join('')}</div>
   <p class="small mut">Mapas guardados en el móvil: ${num(N.cacheMb(), 0)} MB</p><div class="row"><button class="b" id="wipe">Borrar mapas</button><button class="b go" data-x>Hecho</button></div>`);
+  $('#lpo').onchange = e => { settings.poster = e.target.checked; keep(); poster(); }; $('#l3m').onclick = () => { D.close(); view3dMap(); };
   D.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { setLayer(b.dataset.l); D.close(); });
   D.querySelectorAll('[data-ov]').forEach(b => b.onchange = () => { settings[b.dataset.ov] = b.checked; keep(); overlays(); if (b.checked && b.dataset.ov === 'steep' && map.getZoom() < 11) toast('Las pendientes se ven al acercar el mapa'); });
   D.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { const k = b.dataset.lv, h = settings.hide || []; settings.hide = h.includes(k) ? h.filter(x => x !== k) : h.concat(k); keep(); b.classList.toggle('off', !liveOn(k)); b.setAttribute('aria-pressed', liveOn(k)); lineKey = '?'; paintLive(); });
@@ -218,7 +220,7 @@ const cmd = (a, p = '') => { if (a === 'rec') startedAt = Date.now(); if (!N.tra
 function startRec() {
   resetRec();
   if (!cmd('rec', JSON.stringify({ act: settings.act, start: Date.now(), bat: rec.state.bat || 0 }))) return;
-  if (settings.hrDev && N.pulse && pulse.st !== 'on') { pulse.n = settings.hrDev.n; pulse.st = 'conn'; N.pulse('go:' + settings.hrDev.a); } setChase(true); const go1 = settings.act; setTimeout(() => flash(/BTT|Bici|Gravel/.test(go1) ? '¡A rodar!' : go1 === 'Kayak' ? '¡A remar!' : /Esquí/.test(go1) ? '¡A la nieve!' : '¡A caminar!', 'Grabando la ruta'), 60);
+  if (settings.hrDev && N.pulse && pulse.st !== 'on') { pulse.n = settings.hrDev.n; pulse.st = 'conn'; N.pulse('go:' + settings.hrDev.a); } setChase(true); sfx('empieza'); const go1 = settings.act; setTimeout(() => flash(/BTT|Bici|Gravel/.test(go1) ? '¡A rodar!' : go1 === 'Kayak' ? '¡A remar!' : /Esquí/.test(go1) ? '¡A la nieve!' : '¡A caminar!', 'Grabando la ruta'), 60);
   const st = phone();
   if (st.saver) toast('Tienes puesto el ahorro de batería del móvil: puede cortar el GPS con la pantalla apagada');
   if (!st.battery || (!settings.hint && xiaomi(st))) {

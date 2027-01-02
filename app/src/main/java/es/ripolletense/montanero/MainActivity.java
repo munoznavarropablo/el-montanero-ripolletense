@@ -73,7 +73,8 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     /** Resumen de un articulo en los idiomas que usan los mapas de por aqui. */
     static final String WIKI = "https://(es|ca|fr|en|eu|gl|it|de|pt|oc|an|ast)\\.wikipedia\\.org/api/rest_v1/page/summary/[^/?#]+";
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3, REQ_CAM = 4, REQ_SHOT = 5, REQ_BT = 6;
-    static final String UA = "ElMontaneroRipolletense/1.25 (Android; app personal de senderismo)";
+    private static final Pattern VIDEO = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} ._-]{0,80}\\.(mp4|webm)");
+    static final String UA = "ElMontaneroRipolletense/1.26 (Android; app personal de senderismo)";
     private WebView printing;
     private android.webkit.PermissionRequest camAsk;
     private boolean looking;
@@ -106,6 +107,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.bg));
         WebSettings s = web.getSettings();
+        s.setMediaPlaybackRequiresUserGesture(false);
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
@@ -492,6 +494,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         if (p.endsWith(".woff2")) return "font/woff2";
         if (p.endsWith(".png")) return "image/png";
         if (p.endsWith(".webp")) return "image/webp";
+        if (p.endsWith(".ogg")) return "audio/ogg";
         return "text/plain";
     }
 
@@ -640,6 +643,28 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         @JavascriptInterface public void setVoice(boolean on) {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("voice", on).apply();
             poke("voice");
+        }
+
+        /** Avisos sonoros en ruta y volumen de 10 a 100. */
+        @JavascriptInterface public void setSound(boolean on, int volume) {
+            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("sound", on).putInt("volume", Math.max(10, Math.min(100, volume))).apply();
+        }
+
+        @JavascriptInterface public int ringer() { return Sonido.ringer(MainActivity.this); }
+
+        /** Un video llega en trozos: entero no cabe de una vez por el puente. */
+        @JavascriptInterface public boolean filePart(String name, String b64, boolean first) {
+            if (!VIDEO.matcher(name).matches()) return false;
+            File f = new File(Files.dir(MainActivity.this), name);
+            if (first) { File[] old = Files.dir(MainActivity.this).listFiles((d, n) -> n.endsWith(".mp4") || n.endsWith(".webm")); if (old != null) for (File o : old) o.delete(); }
+            else if (!f.exists() || f.length() > 300_000_000) return false;
+            try (FileOutputStream o = new FileOutputStream(f, !first)) { o.write(java.util.Base64.getDecoder().decode(b64)); return true; }
+            catch (Exception e) { f.delete(); return false; }
+        }
+
+        @JavascriptInterface public boolean shareFile(String name, String type) {
+            if (!VIDEO.matcher(name).matches() || !new File(Files.dir(MainActivity.this), name).exists()) return false;
+            return send(name, name.endsWith(".mp4") ? "video/mp4" : "video/webm");
         }
 
         @JavascriptInterface public void setEco(boolean on) { getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("eco", on).apply(); poke("eco"); }
@@ -936,6 +961,12 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
                 if (n.isEmpty() || n.startsWith(".")) n = "ruta";
                 n += ext;
                 try (java.io.FileOutputStream f = new java.io.FileOutputStream(new File(Files.dir(MainActivity.this), n))) { f.write(bytes); }
+                return send(n, type);
+            } catch (Exception e) { return false; }
+        }
+
+        private boolean send(String n, String type) {
+            try {
                 Uri u = Files.uri(n);
                 Intent i = new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

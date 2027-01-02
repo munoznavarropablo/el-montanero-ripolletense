@@ -7,7 +7,7 @@ const anyOf = l => l[Math.floor(Math.random() * l.length)];
 // ---- Celebracion ----
 function party(title, text, extra = '') {
   dlg(`<div class="party"><div class="rays"></div><img src="mascota.webp" alt=""></div><h2 style="text-align:center">${esc(title)}</h2>${text ? `<p style="text-align:center">${esc(text)}</p>` : ''}${extra}<div class="row"><button class="b go" data-x>¡Vamos!</button></div>`);
-  confetti(); try { navigator.vibrate([40, 60, 120]); } catch { /* sin vibracion */ }
+  sfx(/cima/i.test(title) ? 'cima' : 'medalla'); confetti(); try { navigator.vibrate([40, 60, 120]); } catch { /* sin vibracion */ }
 }
 function confetti() {
   if (calm.matches) return; const c = document.createElement('canvas'), g = c.getContext('2d'), W = c.width = innerWidth, H = c.height = innerHeight, C = ['#b3241a', '#f0ae35', '#fcf0d2', '#7f8240', '#37528c'];
@@ -59,7 +59,8 @@ function playRoute(r) {
     const c = map.latLngToContainerPoint(q), s = map.getSize(); if (!map._panAnim?._inProgress && (c.x < s.x * .22 || c.x > s.x * .72 || c.y < s.y * .3 || c.y > s.y * .75)) map.panTo(q, { duration: .7 });
     bar.querySelector('b').textContent = `Km ${num(t.d / 1000, 1)}`; bar.querySelector('span').textContent = el && el[t.i] != null ? `${num(el[t.i])} m` : r.name;
     for (const x of W) if (!t.seen.has(x) && t.d >= x.at.at) { t.seen.add(x); toast(x.w.name); }
-    if (t.d >= tot) { t.run = false; pp(); return; } t.f = requestAnimationFrame(step);
+    if (!t.stp || now - t.stp > 330 / Math.min(2, t.k)) { t.stp = now; t.ft = !t.ft; sfx('bota', { v: .45, rate: t.ft ? 1 : .88, soft: true }); }
+    if (t.d >= tot) { t.run = false; pp(); sfx('llegada', { v: .7 }); return; } t.f = requestAnimationFrame(step);
   }
   t.f = requestAnimationFrame(step);
 }
