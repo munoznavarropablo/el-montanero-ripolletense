@@ -371,7 +371,7 @@ details[open]>:not(summary){animation:rise .25s}
 .full{position:fixed;inset:0;z-index:1600;background:#211d1a;color:#fcf0d2;overflow:hidden;animation:dlgin .22s ease-out}.full canvas,.full video{position:absolute;inset:0;width:100%;height:100%;touch-action:none}.full video{object-fit:cover}
 .v3d{background:#8fc0c4}
 .sd3{position:absolute;right:12px;top:88px;z-index:2;display:grid;gap:10px}.sd3[hidden]{display:none}.sd3 button{width:48px;height:48px;border-radius:50%;background:#211d1ae6;color:#fcf0d2;border:2px solid #fcf0d2;display:grid;place-items:center;font:400 20px/1 Rancho}.sd3 button:active{transform:scale(.92)}.sd3 .on{background:#1769d2}.sd3 svg{width:30px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}#n3 svg{stroke:none;width:32px}.c3:not([hidden])~.p3~.sd3,.sd3:has(~.c3:not([hidden])){opacity:0;pointer-events:none}
-.pl3{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}.pl3 path{fill:none;stroke:#fcf0d2;stroke-width:1.6;filter:drop-shadow(0 0 1px #211d1a)}
+.lb3 .kC::before,.lb3 button:not(.kC,.kK)::before{content:"";position:absolute;left:50%;top:100%;width:2px;margin-left:-1px;height:26px;background:#fcf0d2;box-shadow:0 0 1px #211d1a}.lb3 button:not(.kC,.kK)::before{height:16px}.apie .lb3 button::before{opacity:.8}
 .lb3 .kC::after,.lb3 .kR::after,.lb3 .kL::after,.lb3 .kE::after,.lb3 .kX::after,.lb3 .kO::after,.lb3 .kF::after,.lb3 .kM::after,.lb3 .kV::after,.lb3 .kH::after,.lb3 .kW::after,.lb3 .kP::after{bottom:-3px}.lb3 small:empty{display:none}.lb3 .kX::after{background:#b3241a;border-radius:2px;transform:rotate(45deg)}.lb3 .kO::after{background:#8d7443}.lb3 .kF::after{background:#1c638f}.lb3 .kP{color:#ffd98a}.lb3 .kK{background:#211d1a;color:#fcf0d2;border-radius:10px;padding:3px 7px;font:600 13px/1 BC;text-shadow:none;margin-top:2px}.lb3 .kK::after{display:none}
 .g3,.pin3{will-change:transform}.pin3[hidden]{display:none}.pin3{z-index:1;pointer-events:none}
 .ac3{display:flex;gap:8px}.cc3 .ac3 .b{flex:1;min-height:42px;padding:4px 8px}
@@ -415,3 +415,4 @@ body>.conf{z-index:1700}.quiet .hrt i{animation:none}
 .year .kline>div{flex:1;min-width:0}
 .head+.year{margin-top:14px}
 .cr3{position:absolute;right:8px;bottom:1px;z-index:3;font:500 11px/1.2 BC;color:#fcf0d2;text-shadow:0 0 3px #211d1a,0 0 3px #211d1a;pointer-events:none}.apie .cr3{bottom:3px}
+.v3d{contain:strict}.lb3{contain:strict}.lb3 button{will-change:transform;contain:layout style}

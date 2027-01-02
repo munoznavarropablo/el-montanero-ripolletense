@@ -74,7 +74,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     static final String WIKI = "https://(es|ca|fr|en|eu|gl|it|de|pt|oc|an|ast)\\.wikipedia\\.org/api/rest_v1/page/summary/[^/?#]+";
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3, REQ_CAM = 4, REQ_SHOT = 5, REQ_BT = 6;
     private static final Pattern VIDEO = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} ._-]{0,80}\\.(mp4|webm)");
-    static final String UA = "ElMontaneroRipolletense/1.27 (Android; app personal de senderismo)";
+    static final String UA = "ElMontaneroRipolletense/1.28 (Android; app personal de senderismo)";
     private WebView printing;
     private android.webkit.PermissionRequest camAsk;
     private boolean looking;
@@ -468,6 +468,8 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
 
     // ---- Recursos locales y cache de mapas ----
 
+    static { System.setProperty("http.maxConnections", "16"); }
+
     static boolean isTile(String h) {
         return h != null && (h.equals("www.ign.es") || h.equals("tile.openstreetmap.org") || h.equals("a.tile.opentopomap.org") || h.equals("servicios.idee.es") || h.equals("s3.amazonaws.com") || h.equals("tiles.mapterhorn.com") || h.equals("data.geopf.fr"));
     }
@@ -521,6 +523,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
 
     private static byte[] fetch(String url, File f) {
         HttpURLConnection c = null;
+        boolean keep = false; // la conexion se reutiliza: abrir una nueva por cada imagen es lo que mas tarda
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(8000);
@@ -529,10 +532,11 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             if (c.getResponseCode() != 200 || !String.valueOf(c.getContentType()).startsWith("image/")) return null;
             byte[] d;
             try (InputStream in = c.getInputStream()) { d = readAll(in, 5_000_000); }
+            keep = true;
             if (d.length == 0) return null;
             store(f, d);
             return d;
-        } catch (Exception e) { return null; } finally { if (c != null) c.disconnect(); }
+        } catch (Exception e) { return null; } finally { if (c != null && !keep) c.disconnect(); }
     }
 
     /** Si no se puede guardar (disco lleno), el mapa se ve igual. */
