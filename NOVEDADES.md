@@ -1,18 +1,24 @@
-Ahora la app suena y el monte se ve en 3D.
+El mapa en 3D, hecho de nuevo.
 
-El mapa en 3D
-- Botón «3D» en el mapa: la zona que estás viendo, con cimas, refugios y rutas. Toca un nombre para abrir su ficha.
-- Toca el terreno y te dice altitud, pendiente, orientación y a qué horas le da el sol.
-- Sol: mueve la hora y mira cómo avanzan las sombras de los montes. También desde cada sector de escalada y cada ferrata.
-- Nieve a la cota que quieras, colores de pendiente y de noche, estrellas.
-- Vídeo: el gallo vuela tu ruta y sale un vídeo vertical con música, listo para compartir. También hay captura.
+Un mundo sin bordes
+- Muévete por donde quieras: el terreno se va cargando y se ven las montañas hasta 90 km.
+- Relieve nuevo, medido con láser por el IGN cada 2 metros en España. Y foto aérea también de la cara francesa.
+- Árboles donde hay bosque, sombras, neblina y cielo según la hora.
 
-Sonido
-- 40 sonidos propios: toques, xilófono, corneta, pájaros, viento… y el gallo canta una vez al día.
-- Avisos en ruta que se entienden sin mirar: dos silbidos que bajan, izquierda; dos que suben, derecha. Suenan con la pantalla apagada y bajan la música un momento.
-- Con el móvil en silencio, callada. Todo se cambia en Ajustes > Sonidos.
+Cómo se maneja
+- Un dedo mueve. Dos dedos acercan, giran e inclinan. Doble toque, te acercas ahí.
+- El botón de la diana te sigue en 3D mientras caminas.
 
-Más vida
-- El tiempo que hace, encima del mapa. Si llueve o nieva, lo verás caer.
-- Mapa «Estilo cartel», en el botón de capas.
-- En Guardado, cambia de pestaña deslizando el dedo. Y toca tus medallas.
+Nuevo dentro del 3D
+- «Ver desde aquí»: toca un punto y ponte allí de pie a mirar. Las cimas salen con su distancia.
+- «Medir»: distancia, desnivel y si un sitio se ve desde el otro.
+- Capas: foto, mapa, topográfico y maqueta, con curvas de nivel y pendientes.
+- Mar de nubes: elige la altura y mira qué cimas asoman.
+- Las sombras del sol cuentan los montes de hasta 40 km.
+
+Volar una ruta
+- Cuatro cámaras, velocidad, pausa y perfil: arrástralo para ir a cualquier punto.
+- La ruta se puede pintar según lo empinada que es.
+- El vídeo lleva ahora el perfil avanzando.
+
+Al descargar el mapa de una ruta se guarda también el relieve.

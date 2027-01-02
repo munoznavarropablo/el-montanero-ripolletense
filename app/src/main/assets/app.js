@@ -391,12 +391,13 @@ function offline(r) {
   if (dl) return toast('Ya hay una descarga en marcha');
   const k = LAYERS[settings.layer].off ? settings.layer : 'base', l = LAYERS[k];
   let z = Math.min(17, l.max), t; do t = Geo.corridor(r.pts, 11, z); while (t.length * l.u.length > 1800 && --z > 13);
+  const d3 = [...new Set(t.map(s => s.split('/').map(Number)).filter(s => s[0] <= 15).map(([q, x, y]) => MTH(q - 2, x >> 2, y >> 2)))]; // el relieve, para verla tambien en 3D
   if (t.length * l.u.length > 5000) return toast('La ruta es demasiado larga para descargarla entera');
-  ask('Llevar el mapa sin cobertura', `Se descargará el mapa «${l.n}» de la zona: ${num(t.length * l.u.length)} imágenes, unos ${num(Math.max(1, t.length * l.u.length * .025))} MB. Solo cubre España. Mejor con wifi.`, 'Descargar', () => {
+  ask('Llevar el mapa sin cobertura', `Se descargará el mapa «${l.n}» de la zona: ${num(t.length * l.u.length)} imágenes, unos ${num(Math.max(1, t.length * l.u.length * .025 + d3.length * .15))} MB, con el relieve para verla en 3D. Solo cubre España. Mejor con wifi.`, 'Descargar', () => {
     dl = true;
     dlg(`<h2>Descargando mapa</h2><p id="dp">Empezando…</p><p class="small mut">Puedes seguir usando la app, pero no la cierres hasta que termine.</p><div class="row"><button class="b" id="stop">Cancelar</button><button class="b go" data-x>Ocultar</button></div>`);
     $('#stop').onclick = () => { N.cancelDownload(); D.close(); };
-    panoSave([r.pts[Math.floor(r.pts.length / 2)][0], r.pts[Math.floor(r.pts.length / 2)][1]]); N.download(JSON.stringify(t.flatMap(s => l.u.map(u => tileUrl(u, ...s.split('/'))))));
+    panoSave([r.pts[Math.floor(r.pts.length / 2)][0], r.pts[Math.floor(r.pts.length / 2)][1]]); N.download(JSON.stringify(t.flatMap(s => l.u.map(u => tileUrl(u, ...s.split('/')))).concat(d3)));
   });
 }
 

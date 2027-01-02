@@ -74,7 +74,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     static final String WIKI = "https://(es|ca|fr|en|eu|gl|it|de|pt|oc|an|ast)\\.wikipedia\\.org/api/rest_v1/page/summary/[^/?#]+";
     static final int REQ_LOC = 1, REQ_GPX = 2, REQ_PHOTO = 3, REQ_CAM = 4, REQ_SHOT = 5, REQ_BT = 6;
     private static final Pattern VIDEO = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} ._-]{0,80}\\.(mp4|webm)");
-    static final String UA = "ElMontaneroRipolletense/1.26 (Android; app personal de senderismo)";
+    static final String UA = "ElMontaneroRipolletense/1.27 (Android; app personal de senderismo)";
     private WebView printing;
     private android.webkit.PermissionRequest camAsk;
     private boolean looking;
@@ -469,7 +469,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     // ---- Recursos locales y cache de mapas ----
 
     static boolean isTile(String h) {
-        return h != null && (h.equals("www.ign.es") || h.equals("tile.openstreetmap.org") || h.equals("a.tile.opentopomap.org") || h.equals("servicios.idee.es") || h.equals("s3.amazonaws.com"));
+        return h != null && (h.equals("www.ign.es") || h.equals("tile.openstreetmap.org") || h.equals("a.tile.opentopomap.org") || h.equals("servicios.idee.es") || h.equals("s3.amazonaws.com") || h.equals("tiles.mapterhorn.com") || h.equals("data.geopf.fr"));
     }
 
     private WebResourceResponse intercept(WebResourceRequest r) {
@@ -482,7 +482,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         if (!isTile(u.getHost())) return null;
         byte[] d = tile(u.toString());
         if (d == null) return new WebResourceResponse("text/plain", "utf-8", 504, "Sin conexion", null, new ByteArrayInputStream(new byte[0]));
-        WebResourceResponse o = new WebResourceResponse(d[0] == (byte) 0xFF ? "image/jpeg" : "image/png", null, new ByteArrayInputStream(d));
+        WebResourceResponse o = new WebResourceResponse(d[0] == (byte) 0xFF ? "image/jpeg" : d[0] == (byte) 'R' ? "image/webp" : "image/png", null, new ByteArrayInputStream(d));
         o.setResponseHeaders(java.util.Collections.singletonMap("Access-Control-Allow-Origin", "*")); // la interfaz lee las alturas pixel a pixel
         return o;
     }
@@ -1018,7 +1018,8 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
                         String u = a.getString(i);
                         File f = tileFile(u);
                         boolean have = f.length() > 0;
-                        if (u.startsWith("https://www.ign.es/") && ((have && !old(f)) || fetch(u, f) != null || have)) ok++; else bad++;
+                        if (u.startsWith("https://tiles.mapterhorn.com/")) { if (!have || old(f)) fetch(u, f); ok++; } // relieve: donde no hay detalle se usa el mas basto
+                        else if (u.startsWith("https://www.ign.es/") && ((have && !old(f)) || fetch(u, f) != null || have)) ok++; else bad++;
                         if (i % 10 == 9) js("App.progress(" + (i + 1) + "," + total + ")");
                     }
                 } catch (Exception e) { bad++; }

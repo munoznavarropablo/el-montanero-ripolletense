@@ -32,7 +32,8 @@ Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajust
 - `app/src/main/assets/brillo.js`: iconos de los botones, cabecera con cielo, animaciones y efectos. No guarda datos.
 - `datretos.js`: cimas de los retos (Wikidata, CC0) y zonas de aludes (EAWS, CC0). `retos.js`: retos, meta del mes, huella y resumen del año.
 - `alud.js`: parte de aludes del Pirineo (ICGC, Aludes Aragón, Météo-France y Andorra, reunidos por EAWS en avalanche.report).
-- `relieve.js`, `tresde.js` y `cimasra.js`: alturas del terreno, mapa y rutas en 3D (sol, nieve, vídeo) y cimas a la vista con la cámara.
+- `motor3d.js` y `tresde.js`: el mapa en 3D. El primero pide y dibuja el mundo (teselas, sombras, árboles, nubes) y el segundo es lo que se toca (gestos, vuelo, a pie, vídeo).
+- `relieve.js` y `cimasra.js`: alturas del terreno y cimas a la vista con la cámara.
 - `sonido.js`, `snd/` y `Sonido.java`: los sonidos de la app y los avisos en ruta. Todos los sonidos están hechos para esta app.
 - `ambiente.js`: el tiempo encima del mapa, el estilo cartel y los gestos.
 - `pulso.js` y `Pulse.java`: pulsómetro Bluetooth. Las pulsaciones no salen del móvil.
@@ -49,4 +50,4 @@ Haz una prueba de media hora cerca de casa con la pantalla apagada. En los ajust
 
 ## Datos y licencias
 
-Caminos: BRouter. Tiempo y altitud: Open-Meteo.com (CC BY 4.0, uso no comercial). Lugares: Nominatim. Senderos oficiales: © Instituto Geográfico Nacional y FEDME (CC BY 4.0). Rutas de montaña y sectores: © autores de Camptocamp (CC BY-SA 3.0). Refugios y sus comentarios: Refuges.info (CC BY-SA 2.0). Relatos de salidas: cada autor en Camptocamp (CC BY-NC-ND 3.0: solo mientras la app sea gratuita y sin publicidad). Fotos: Wikimedia Commons, con autor y licencia en cada una. Resúmenes: Wikipedia (CC BY-SA 4.0). Pendientes: Terrain Tiles (EU-DEM, SRTM). Escalada: © colaboradores de OpenStreetMap (ODbL) y OpenBeta (CC0). Mapas: © Instituto Geográfico Nacional (CC BY 4.0) y © colaboradores de OpenStreetMap (ODbL). Mapa de senderos © OpenTopoMap (CC-BY-SA). Leaflet (BSD-2). Tipografías Barlow y Ranchers (OFL).
+Caminos: BRouter. Tiempo y altitud: Open-Meteo.com (CC BY 4.0, uso no comercial). Lugares: Nominatim. Senderos oficiales: © Instituto Geográfico Nacional y FEDME (CC BY 4.0). Rutas de montaña y sectores: © autores de Camptocamp (CC BY-SA 3.0). Refugios y sus comentarios: Refuges.info (CC BY-SA 2.0). Relatos de salidas: cada autor en Camptocamp (CC BY-NC-ND 3.0: solo mientras la app sea gratuita y sin publicidad). Fotos: Wikimedia Commons, con autor y licencia en cada una. Resúmenes: Wikipedia (CC BY-SA 4.0). Pendientes: Terrain Tiles (EU-DEM, SRTM). Relieve del 3D: Mapterhorn, con el MDT02 del © Instituto Geográfico Nacional (CC BY 4.0) y las demás fuentes de https://mapterhorn.com/attribution. Foto aérea de Francia: © IGN Géoplateforme (Licence Ouverte 2.0). Satélite: Mapterhorn (Copernicus Sentinel). Escalada: © colaboradores de OpenStreetMap (ODbL) y OpenBeta (CC0). Mapas: © Instituto Geográfico Nacional (CC BY 4.0) y © colaboradores de OpenStreetMap (ODbL). Mapa de senderos © OpenTopoMap (CC-BY-SA). Leaflet (BSD-2). Tipografías Barlow y Ranchers (OFL).
